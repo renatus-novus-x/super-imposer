@@ -44,6 +44,10 @@ public:
               bool keyEnabled, uint8_t kr, uint8_t kg, uint8_t kb);
     // Position and size of the window on the screen (root coordinates).
     bool geometry(int& x, int& y, int& w, int& h);
+    // True while the found window still exists. A destroyed window
+    // makes X requests fail with BadWindow; alive() traps that error
+    // instead of letting the default error handler end the process.
+    bool alive();
 
     Display* display() const { return dpy_; }
     Window window() const { return win_; }

@@ -6,8 +6,24 @@
 #include <cstring>
 #include <string>
 
+namespace {
+// Error trap, installed for the whole process by openDisplay(): a
+// request against a destroyed window fails with BadWindow, and the
+// default X error handler would print the error and end the process.
+// The trap only records that a request failed; grab(), geometry()
+// and alive() check the flag and report failure instead, so a source
+// window closing mid-frame is a normal event, not a crash.
+bool g_xError = false;
+int errorTrap(Display*, XErrorEvent*) {
+    g_xError = true;
+    return 0;
+}
+}  // namespace
+
 bool X11Capture::openDisplay() {
     dpy_ = XOpenDisplay(nullptr);  // uses the DISPLAY environment variable
+    if (dpy_)
+        XSetErrorHandler(errorTrap);
     return dpy_ != nullptr;
 }
 
@@ -56,8 +72,9 @@ bool X11Capture::grab(Frame& out, const Crop& crop,
     if (!dpy_ || !win_)
         return false;
 
+    g_xError = false;
     XWindowAttributes attr;
-    if (!XGetWindowAttributes(dpy_, win_, &attr))
+    if (!XGetWindowAttributes(dpy_, win_, &attr) || g_xError)
         return false;  // window is gone
 
     // Clamp the crop rectangle to the actual window size.
@@ -82,8 +99,8 @@ bool X11Capture::grab(Frame& out, const Crop& crop,
     XImage* img = XGetImage(dpy_, src, cx, cy, cw, ch, AllPlanes, ZPixmap);
     if (pixmap)
         XFreePixmap(dpy_, pixmap);
-    if (!img)
-        return false;
+    if (!img || g_xError)
+        return false;  // window went away while reading it
 
     out.width = cw;
     out.height = ch;
@@ -130,15 +147,30 @@ bool X11Capture::grab(Frame& out, const Crop& crop,
 bool X11Capture::geometry(int& x, int& y, int& w, int& h) {
     if (!dpy_ || !win_)
         return false;
+    g_xError = false;
     XWindowAttributes attr;
-    if (!XGetWindowAttributes(dpy_, win_, &attr))
+    if (!XGetWindowAttributes(dpy_, win_, &attr) || g_xError)
         return false;
     int rx = 0, ry = 0;
     Window child = 0;
     XTranslateCoordinates(dpy_, win_, attr.root, 0, 0, &rx, &ry, &child);
+    if (g_xError)
+        return false;
     x = rx;
     y = ry;
     w = attr.width;
     h = attr.height;
     return true;
+}
+
+bool X11Capture::alive() {
+    if (!dpy_ || !win_)
+        return false;
+    g_xError = false;
+    XErrorHandler prev = XSetErrorHandler(errorTrap);
+    XWindowAttributes attr;
+    Status ok = XGetWindowAttributes(dpy_, win_, &attr);
+    XSync(dpy_, False);  // make sure the request (and its error) landed
+    XSetErrorHandler(prev);
+    return ok && !g_xError;
 }

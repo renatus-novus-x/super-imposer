@@ -67,6 +67,34 @@ bool MacCapture::findWindow(const char* titleSubstring) {
     return found;
 }
 
+bool MacCapture::alive() {
+    if (!windowID_)
+        return false;
+    // Unlike currentBounds(), this looks at all windows, not only the
+    // on-screen ones: a minimized window is alive, a closed one is
+    // absent from every list.
+    CFArrayRef list = CGWindowListCopyWindowInfo(
+        kCGWindowListOptionAll | kCGWindowListExcludeDesktopElements,
+        kCGNullWindowID);
+    if (!list)
+        return false;
+    bool found = false;
+    const CFIndex count = CFArrayGetCount(list);
+    for (CFIndex i = 0; i < count && !found; ++i) {
+        CFDictionaryRef dict =
+            (CFDictionaryRef)CFArrayGetValueAtIndex(list, i);
+        CFNumberRef numRef =
+            (CFNumberRef)CFDictionaryGetValue(dict, kCGWindowNumber);
+        if (!numRef)
+            continue;
+        long long wid = 0;
+        CFNumberGetValue(numRef, kCFNumberSInt64Type, &wid);
+        found = (uint32_t)wid == windowID_;
+    }
+    CFRelease(list);
+    return found;
+}
+
 bool MacCapture::currentBounds(double& x, double& y, double& w, double& h) {
     if (!windowID_)
         return false;

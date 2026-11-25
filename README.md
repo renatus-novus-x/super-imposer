@@ -4,7 +4,7 @@
 
 2つのウィンドウを1つに重ねる：エミュレータのウィンドウともう1つのアプリのウィンドウを取り込み、それぞれ描画部分だけを切り取り、キー色の透明化で合成します。X68000 のスーパーインポーズ表示をソフトウェアで再現する試みです。
 
-> **現状：** Linux（X11）／Windows／macOS の3プラットフォーム分の最小プロトタイプを実装し、それぞれ実機で動作確認済みです。GitHub Actions で3プラットフォームのビルドが回っており、[Releases](https://github.com/renatus-novus-x/super-imposer/releases) から各プラットフォーム向けの zip を入手できます（v0.1.3。macOS 向けは arm64 と x86_64 の両方で動く universal binary です）。Windows 版の取り込みは v0.1.1 で Windows Graphics Capture（後述）になりました。仕様のうち未実装の部分は「プロトタイプの範囲」に明記しています。
+> **現状：** Linux（X11）／Windows／macOS の3プラットフォーム分の最小プロトタイプを実装し、それぞれ実機で動作確認済みです。GitHub Actions で3プラットフォームのビルドが回っており、[Releases](https://github.com/renatus-novus-x/super-imposer/releases) から各プラットフォーム向けの zip を入手できます（v0.1.4。macOS 向けは arm64 と x86_64 の両方で動く universal binary です）。Windows 版の取り込みは v0.1.1 で Windows Graphics Capture（後述）になりました。仕様のうち未実装の部分は「プロトタイプの範囲」に明記しています。
 
 ## 概要
 
@@ -92,7 +92,7 @@ make -C mac                 # -> mac/super-imposer-mac / mac/test_source_mac
 
 - ソースは A と B の2つ。各ソースは実行中のウィンドウの一覧から選ぶ。
 - 既定ではソースAが前面レイヤで、キー色が効くのも A。レイヤの前後（どちらを前にするか）は入れ替え可能。
-- ソースの窓が閉じられたら、最後に取り込んだフレームを保持し、出力側でソースが消えたことを示す。
+- ソースAの窓が閉じられたら、アプリケーションも終了する（前面レイヤだけが最後のフレームを持って残るのはおかしいため）。ソースBの窓が閉じられた場合は、最後に取り込んだフレームを保持して継続する。
 
 ### 切り取り
 

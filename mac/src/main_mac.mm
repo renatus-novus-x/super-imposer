@@ -242,6 +242,14 @@ int main(int argc, char** argv) {
 
         // --- Main loop: "latest frame wins" -------------------------
         while (!glfwWindowShouldClose(win)) {
+            // Source A is the reference window: when it is closed,
+            // the composite has nothing to attach to, so exit
+            // instead of leaving a lone overlay showing the last
+            // frame.
+            if (!capA.alive()) {
+                std::fprintf(stderr, "source A window closed; exiting\n");
+                break;
+            }
             // Capture the newest frame of each source.
             bool haveA = capA.grab(frameA, g_cropA, true,
                                    g_keyR, g_keyG, g_keyB);

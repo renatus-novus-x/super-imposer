@@ -4,7 +4,7 @@
 
 Superimpose two windows into one: captures an emulator window and any other app window, crops each to its picture area, and composites them with color-key transparency — a software take on the X68000's superimpose display.
 
-> **Status:** Minimal prototypes for all three platforms — Linux (X11), Windows, and macOS — are implemented and verified on real machines. GitHub Actions builds all three platforms, and per-platform zips are available from [Releases](https://github.com/renatus-novus-x/super-imposer/releases) (v0.1.3; the macOS build is a universal binary for arm64 and x86_64). Windows capture switched to Windows Graphics Capture in v0.1.1 (see below). Parts of the specification that are not implemented yet are listed under "Prototype scope".
+> **Status:** Minimal prototypes for all three platforms — Linux (X11), Windows, and macOS — are implemented and verified on real machines. GitHub Actions builds all three platforms, and per-platform zips are available from [Releases](https://github.com/renatus-novus-x/super-imposer/releases) (v0.1.4; the macOS build is a universal binary for arm64 and x86_64). Windows capture switched to Windows Graphics Capture in v0.1.1 (see below). Parts of the specification that are not implemented yet are listed under "Prototype scope".
 
 ## Overview
 
@@ -92,7 +92,7 @@ The following is the version 1 specification. Differences from the current proto
 
 - Two sources, A and B. Each source is selected from the list of running windows.
 - Source A is the front layer by default and is the layer the color key applies to. The layer order (which source is in front) can be swapped.
-- If a source window is closed, the last captured frame is kept and the output indicates that the source is gone.
+- If source A's window is closed, the application exits too (a lone front layer holding the last frame makes no sense). If source B's window is closed, the last captured frame is kept and compositing continues.
 
 ### Cropping
 

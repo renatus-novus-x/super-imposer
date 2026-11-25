@@ -71,6 +71,9 @@ public:
     // Returns false when the window is gone or not on screen
     // (e.g. minimized), which the overlay uses to hide itself.
     bool geometry(int& x, int& y, int& w, int& h);
+    // True while the found window still exists, on screen or not
+    // (a minimized window exists; a closed one does not).
+    bool alive();
 
     uint32_t windowID() const { return windowID_; }
 
