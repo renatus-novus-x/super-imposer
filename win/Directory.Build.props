@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <!-- Shared settings for the Visual Studio build.
+
+       GLFW_DIR must point at the extracted official GLFW Windows
+       binary package (glfw-3.3.10.bin.WIN64). The default below
+       assumes the package is extracted next to this file, i.e.
+       win/glfw-3.3.10.bin.WIN64/. Override it on the command line:
+         msbuild super-imposer.sln /p:GLFW_DIR=C:\path\to\glfw-3.3.10.bin.WIN64
+       or by setting the GLFW_DIR environment variable. -->
+  <PropertyGroup>
+    <GLFW_DIR Condition="'$(GLFW_DIR)'==''">$(MSBuildThisFileDirectory)glfw-3.3.10.bin.WIN64</GLFW_DIR>
+  </PropertyGroup>
+</Project>

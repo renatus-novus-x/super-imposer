@@ -1,0 +1,11 @@
+# Build products of the Windows minimal prototype
+/super-imposer.exe
+/test_source_win.exe
+
+# Visual Studio build products and user state
+/x64/
+.vs/
+*.user
+
+# GLFW binary package extracted next to the solution for the VS build
+/glfw-3.3.10.bin.WIN64/

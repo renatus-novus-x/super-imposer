@@ -1,0 +1,33 @@
+# Minimal prototype build (Windows, cross-compiled with MinGW).
+#
+# Uses the persistent MinGW toolchain in this VM and the official GLFW
+# Windows binary package, both under ~/workspace/tools:
+#   make -f Makefile.mingw
+# Produces super-imposer.exe and test_source_win.exe next to this file.
+# The GLFW static library is linked in, and the GCC / C++ runtimes are
+# linked statically, so the .exe files run without extra DLLs.
+
+MINGW_PREFIX ?= $(HOME)/workspace/tools/mingw/usr
+GLFW_WIN     ?= $(HOME)/workspace/tools/glfw-win/glfw-3.3.10.bin.WIN64
+
+CXX      = $(MINGW_PREFIX)/bin/x86_64-w64-mingw32-g++-posix
+CXXFLAGS = -O2 -std=c++17 -Wall -I$(GLFW_WIN)/include
+# Full static linking of the compiler runtimes (libgcc, libstdc++ and
+# winpthread, which the -posix compiler model pulls in): the .exe then
+# depends only on Windows system DLLs.
+LDFLAGS  = -static
+GLFWLIBS = -L$(GLFW_WIN)/lib-mingw-w64 -lglfw3 -lopengl32 -lgdi32 -luser32 -lkernel32
+
+all: super-imposer.exe test_source_win.exe
+
+super-imposer.exe: src/main_win.cpp src/capture_win32.cpp src/capture_win32.h
+	$(CXX) $(CXXFLAGS) src/main_win.cpp src/capture_win32.cpp \
+	    -o $@ $(LDFLAGS) $(GLFWLIBS)
+
+test_source_win.exe: tools/test_source_win.cpp
+	$(CXX) $(CXXFLAGS) tools/test_source_win.cpp -o $@ $(LDFLAGS) -lgdi32 -luser32 -lkernel32
+
+clean:
+	rm -f super-imposer.exe test_source_win.exe
+
+.PHONY: all clean
