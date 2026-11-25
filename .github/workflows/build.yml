@@ -55,6 +55,32 @@ jobs:
             mac/super-imposer-mac
             mac/test_source_mac
 
+  macos-universal:
+    needs: [macos, macos-intel]
+    runs-on: macos-latest
+    steps:
+      - name: Download Apple Silicon build
+        uses: actions/download-artifact@v4
+        with:
+          name: super-imposer-macos
+          path: arm64
+      - name: Download Intel build
+        uses: actions/download-artifact@v4
+        with:
+          name: super-imposer-macos-intel
+          path: x86_64
+      - name: Create universal binaries
+        run: |
+          mkdir universal
+          lipo -create arm64/super-imposer-mac x86_64/super-imposer-mac -output universal/super-imposer-mac
+          lipo -create arm64/test_source_mac x86_64/test_source_mac -output universal/test_source_mac
+          chmod +x universal/*
+          lipo -info universal/super-imposer-mac
+      - uses: actions/upload-artifact@v4
+        with:
+          name: super-imposer-macos-universal
+          path: universal/
+
   linux:
     runs-on: ubuntu-latest
     steps:
