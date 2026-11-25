@@ -4,7 +4,7 @@
 //
 //   test_source_mac A   a fake "emulator" window (640x480 pt): a 28 pt
 //                       menu-bar strip on top, and below it a picture
-//                       whose background is the key color (magenta)
+//                       whose background is the key color (black)
 //                       with moving opaque objects. After about 6
 //                       seconds it moves its own window once, so the
 //                       overlay's following behavior can be checked.
@@ -20,9 +20,9 @@
 // of the captured image, matching --crop-a 0,28,0,0 of the main app.
 //
 // Color note: colors are specified in the device RGB color space so
-// the key color reaches the captured pixels as exactly (255,0,255).
+// the key color reaches the captured pixels as exactly (0,0,0).
 // With color management in between, exact-match keying could miss;
-// that the magenta survives capture unchanged is a real-hardware
+// that the key color survives capture unchanged is a real-hardware
 // check point (see REVIEW notes).
 
 #import <Cocoa/Cocoa.h>
@@ -69,8 +69,8 @@ void fillRect(NSRect r, CGFloat cr, CGFloat cg, CGFloat cb) {
     for (int i = 0; i < 4; ++i)
         fillRect(rectFromTop(H, 12 + i * 70, 7, 52, 14),
                  60 / 255.0, 60 / 255.0, 60 / 255.0);
-    // Picture background = key color (magenta).
-    fillRect(rectFromTop(H, 0, MENU, W, H - MENU), 1.0, 0.0, 1.0);
+    // Picture background = key color (black).
+    fillRect(rectFromTop(H, 0, MENU, W, H - MENU), 0.0, 0.0, 0.0);
     // Opaque objects: dark blue blocks and a moving white "ship".
     for (int i = 0; i < 5; ++i)
         fillRect(rectFromTop(H, 40 + i * 120, MENU + 60, 64, 40),

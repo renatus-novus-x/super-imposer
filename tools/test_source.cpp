@@ -2,7 +2,7 @@
 //
 //   test_source A   a fake "emulator" window (640x480): a 28 px menu bar
 //                   on top, and below it a picture whose background is the
-//                   key color (magenta) with moving opaque objects.
+//                   key color (black) with moving opaque objects.
 //                   After about 6 seconds it moves its own window once,
 //                   so the overlay's following behavior can be checked.
 //   test_source B   a fake "video" window (400x300): color stripes and a
@@ -50,8 +50,8 @@ void drawA(Window win, int frame) {
     GC item = gcWith(rgb(60, 60, 60));
     for (int i = 0; i < 4; ++i)
         XFillRectangle(g_dpy, win, item, 12 + i * 70, 7, 52, 14);
-    // Picture background = key color (magenta).
-    GC key = gcWith(rgb(255, 0, 255));
+    // Picture background = key color (black).
+    GC key = gcWith(rgb(0, 0, 0));
     XFillRectangle(g_dpy, win, key, 0, MENU, W, H - MENU);
     // Opaque objects: dark blue blocks and a moving white "ship".
     GC block = gcWith(rgb(20, 40, 160));

@@ -2,7 +2,7 @@
 //
 //   test_source_win A   a fake "emulator" window (client 640x480): a
 //                       28 px menu bar on top, and below it a picture
-//                       whose background is the key color (magenta)
+//                       whose background is the key color (black)
 //                       with moving opaque objects. After about 6
 //                       seconds it moves its own window once, so the
 //                       overlay's following behavior can be checked.
@@ -50,8 +50,8 @@ void drawA(HDC dc) {
     fillRect(dc, 0, 0, W, MENU, RGB(200, 200, 200));
     for (int i = 0; i < 4; ++i)
         fillRect(dc, 12 + i * 70, 7, 52, 14, RGB(60, 60, 60));
-    // Picture background = key color (magenta).
-    fillRect(dc, 0, MENU, W, H - MENU, RGB(255, 0, 255));
+    // Picture background = key color (black).
+    fillRect(dc, 0, MENU, W, H - MENU, RGB(0, 0, 0));
     // Opaque objects: dark blue blocks and a moving white "ship".
     for (int i = 0; i < 5; ++i)
         fillRect(dc, 40 + i * 120, MENU + 60, 64, 40, RGB(20, 40, 160));

@@ -4,7 +4,7 @@
 
 Superimpose two windows into one: captures an emulator window and any other app window, crops each to its picture area, and composites them with color-key transparency — a software take on the X68000's superimpose display.
 
-> **Status:** Minimal prototypes for all three platforms — Linux (X11), Windows, and macOS — are implemented and verified on real machines. GitHub Actions builds all three platforms, and per-platform zips are available from [Releases](https://github.com/renatus-novus-x/super-imposer/releases) (v0.1.2; macOS comes in arm64 and x86_64 variants). Windows capture switched to Windows Graphics Capture in v0.1.1 (see below). Parts of the specification that are not implemented yet are listed under "Prototype scope".
+> **Status:** Minimal prototypes for all three platforms — Linux (X11), Windows, and macOS — are implemented and verified on real machines. GitHub Actions builds all three platforms, and per-platform zips are available from [Releases](https://github.com/renatus-novus-x/super-imposer/releases) (v0.1.3; the macOS build is a universal binary for arm64 and x86_64). Windows capture switched to Windows Graphics Capture in v0.1.1 (see below). Parts of the specification that are not implemented yet are listed under "Prototype scope".
 
 ## Overview
 
@@ -73,14 +73,14 @@ make -C mac                 # -> mac/super-imposer-mac / mac/test_source_mac
 |---|---|---|
 | `--title-a STR` / `--title-b STR` | Select a source window by title substring | `TEST-A` / `TEST-B` |
 | `--crop-a X,Y,W,H` / `--crop-b X,Y,W,H` | Crop rectangle (offset from the client top-left, plus size; W/H of 0 means "to the edge") | A: top 28 excluded; B: whole window |
-| `--key RRGGBB` | Key color (made transparent in the front layer) | `FF00FF` (magenta) |
+| `--key RRGGBB` | Key color (made transparent in the front layer) | `000000` (black) |
 | `--window` | Use the independent output window instead of the attached overlay | overlay |
 | `--capture auto\|wgc\|print` (Windows only) | Capture backend: `wgc` = Windows Graphics Capture, `print` = PrintWindow, `auto` = try wgc, fall back to print | `auto` |
 
 ## Verification status (2026-11-25)
 
 - **Linux**: composited XEiJ (Human68k 3.02) as source A over a test video, with the black background showing the video through it; recorded on video. Keyboard input to the guest also passed through the overlay.
-- **Windows**: on a real Windows 10 machine with the Visual Studio 2022 build, verified the overlay composite with the test windows and that it follows source A when it moves. Field testing then found that with real emulators (XEiJ+t, XM6) the PrintWindow capture strobes black violently in overlay mode (it does not happen in the independent-window mode: the screen-reading fallback path feeds the overlay's own output back into the capture). v0.1.1 switches capture to Windows Graphics Capture, which reads the window's composited surface directly without asking the window to redraw, and removes the screen-reading fallback from the PrintWindow backend. That build is field-verified: flicker-free compositing in the attached overlay against both XEiJ+t and XM6 (both have black backgrounds, so the key color was given as `--key 000000`).
+- **Windows**: on a real Windows 10 machine with the Visual Studio 2022 build, verified the overlay composite with the test windows and that it follows source A when it moves. Field testing then found that with real emulators (XEiJ+t, XM6) the PrintWindow capture strobes black violently in overlay mode (it does not happen in the independent-window mode: the screen-reading fallback path feeds the overlay's own output back into the capture). v0.1.1 switches capture to Windows Graphics Capture, which reads the window's composited surface directly without asking the window to redraw, and removes the screen-reading fallback from the PrintWindow backend. That build is field-verified: flicker-free compositing in the attached overlay against both XEiJ+t and XM6 (both have black backgrounds, so the key color was black; from v0.1.3 black is the default).
 - **macOS**: on a real Mac mini (macOS 14), composited pix68k running ChoRenSha 68k (key color: black) and recorded it on video.
 - Not yet verified: click-through and focus behavior in the field, fullscreen and separate Spaces (macOS), and the Retina path.
 

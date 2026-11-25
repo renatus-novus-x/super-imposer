@@ -28,7 +28,7 @@ super-imposer.exe: src/main_win.cpp src/capture_win32.cpp src/capture_win32.h sr
 	    -o $@ $(LDFLAGS) $(GLFWLIBS)
 
 test_source_win.exe: tools/test_source_win.cpp
-	$(CXX) $(CXXFLAGS) tools/test_source_win.cpp -o $@ $(LDFLAGS) -lgdi32 -luser32 -lkernel32
+	$(CXX) $(CXXFLAGS) tools/test_source_win.cpp -o $@ $(LDFLAGS) -mwindows -lgdi32 -luser32 -lkernel32
 
 clean:
 	rm -f super-imposer.exe test_source_win.exe

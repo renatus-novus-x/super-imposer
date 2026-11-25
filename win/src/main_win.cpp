@@ -41,8 +41,9 @@
 
 namespace {
 
-// Key color of source A (magenta by default, like a classic chroma key).
-uint8_t g_keyR = 255, g_keyG = 0, g_keyB = 255;
+// Key color of source A (black by default: emulator screens use
+// black backgrounds, which is what gets keyed out in practice).
+uint8_t g_keyR = 0, g_keyG = 0, g_keyB = 0;
 
 // Crop for source A: the test emulator draws a 28 px menu bar on top of
 // its client area; the picture area starts below it. Source B is used
