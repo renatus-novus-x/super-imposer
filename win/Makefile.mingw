@@ -20,8 +20,11 @@ GLFWLIBS = -L$(GLFW_WIN)/lib-mingw-w64 -lglfw3 -lopengl32 -lgdi32 -luser32 -lker
 
 all: super-imposer.exe test_source_win.exe
 
-super-imposer.exe: src/main_win.cpp src/capture_win32.cpp src/capture_win32.h
-	$(CXX) $(CXXFLAGS) src/main_win.cpp src/capture_win32.cpp \
+# capture_wgc.cpp is included for its factory function only: without
+# MSVC / C++/WinRT it compiles to a stub that reports Windows Graphics
+# Capture as unavailable, and the PrintWindow backend is used.
+super-imposer.exe: src/main_win.cpp src/capture_win32.cpp src/capture_win32.h src/capture_wgc.cpp src/capture_wgc.h
+	$(CXX) $(CXXFLAGS) src/main_win.cpp src/capture_win32.cpp src/capture_wgc.cpp \
 	    -o $@ $(LDFLAGS) $(GLFWLIBS)
 
 test_source_win.exe: tools/test_source_win.cpp

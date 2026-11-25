@@ -47,7 +47,9 @@
            built with the DLL runtime (/MD), so this project uses the
            DLL runtime in both configurations (see RuntimeLibrary). -->
       <AdditionalLibraryDirectories>$(GLFW_DIR)\lib-vc2022;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
-      <AdditionalDependencies>glfw3.lib;opengl32.lib;gdi32.lib;user32.lib;kernel32.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <!-- windowsapp / d3d11 / dxgi are for the Windows Graphics
+           Capture backend (capture_wgc.cpp, C++/WinRT). -->
+      <AdditionalDependencies>glfw3.lib;opengl32.lib;gdi32.lib;user32.lib;kernel32.lib;windowsapp.lib;d3d11.lib;dxgi.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
@@ -71,9 +73,11 @@
   <ItemGroup>
     <ClCompile Include="src\main_win.cpp" />
     <ClCompile Include="src\capture_win32.cpp" />
+    <ClCompile Include="src\capture_wgc.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="src\capture_win32.h" />
+    <ClInclude Include="src\capture_wgc.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>

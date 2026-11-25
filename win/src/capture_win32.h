@@ -7,14 +7,16 @@
 //
 // The pixels are obtained by asking the window to draw itself into a
 // memory DC with PrintWindow (PW_RENDERFULLCONTENT | PW_CLIENTONLY)
-// and reading the bitmap back with GetDIBits. This works for covered
-// windows too, because the window renders its own content on request.
-// If PrintWindow hands back an all-black bitmap (Wine 9.0 does not
-// implement its render-full-content path), the code falls back to
-// BitBlt from the window's own DC.
-// The production candidate for this layer is Windows Graphics Capture
-// (a live frame stream instead of on-demand redraws); PrintWindow is
-// the smallest implementation that needs no extra frameworks.
+// and reading the bitmap back with GetDIBits. When the window paints
+// on request this also works for covered windows, but actively
+// rendering windows (emulators) intermittently answer with an
+// all-black bitmap instead of their real content; that case is
+// reported as a failed grab (see capture_win32.cpp for why there is
+// no screen-reading fallback). The default backend is therefore
+// Windows Graphics Capture (capture_wgc.cpp), which reads the
+// window's Desktop Window Manager surface without asking the window
+// to redraw. This PrintWindow backend stays for comparison and as a
+// fallback (--capture print).
 #pragma once
 
 #ifndef WINVER
@@ -43,20 +45,39 @@ struct Crop {
     int h = 0;
 };
 
-class Win32Capture {
+// Common interface of the Windows capture backends, so the main loop
+// can run on either implementation (PrintWindow or Windows Graphics
+// Capture) without knowing which one it got.
+class ICapture {
 public:
-    ~Win32Capture();
+    virtual ~ICapture() = default;
     // Search all top-level windows for one whose title contains
     // `titleSubstring` (given in the ANSI code page, like argv).
-    bool findWindow(const char* titleSubstring);
+    virtual bool findWindow(const char* titleSubstring) = 0;
     // Capture the window and fill `out` (cropped, RGBA).
     // If keyEnabled, pixels equal to (kr, kg, kb) become transparent.
-    bool grab(Frame& out, const Crop& crop,
-              bool keyEnabled, uint8_t kr, uint8_t kg, uint8_t kb);
+    virtual bool grab(Frame& out, const Crop& crop,
+                      bool keyEnabled, uint8_t kr, uint8_t kg, uint8_t kb) = 0;
     // Position (screen coordinates) and size of the client area.
-    bool geometry(int& x, int& y, int& w, int& h);
+    virtual bool geometry(int& x, int& y, int& w, int& h) = 0;
 
-    HWND window() const { return hwnd_; }
+    virtual HWND window() const = 0;
+};
+
+// Find a top-level window whose title contains `titleSubstring`
+// (ANSI code page, like argv). Returns nullptr when nothing matches.
+// Shared by all backends.
+HWND findWindowByTitle(const char* titleSubstring);
+
+class Win32Capture : public ICapture {
+public:
+    ~Win32Capture() override;
+    bool findWindow(const char* titleSubstring) override;
+    bool grab(Frame& out, const Crop& crop,
+              bool keyEnabled, uint8_t kr, uint8_t kg, uint8_t kb) override;
+    bool geometry(int& x, int& y, int& w, int& h) override;
+
+    HWND window() const override { return hwnd_; }
 
 private:
     // (Re)create the off-screen DC + bitmap at the given size.

@@ -4,7 +4,7 @@
 
 2つのウィンドウを1つに重ねる：エミュレータのウィンドウともう1つのアプリのウィンドウを取り込み、それぞれ描画部分だけを切り取り、キー色の透明化で合成します。X68000 のスーパーインポーズ表示をソフトウェアで再現する試みです。
 
-> **現状：** Linux（X11）／Windows／macOS の3プラットフォーム分の最小プロトタイプを実装し、それぞれ実機で動作確認済みです。GitHub Actions で3プラットフォームのビルドが回っており、[Releases](https://github.com/renatus-novus-x/super-imposer/releases) から各プラットフォーム向けの zip を入手できます（v0.1.0）。仕様のうち未実装の部分は「プロトタイプの範囲」に明記しています。
+> **現状：** Linux（X11）／Windows／macOS の3プラットフォーム分の最小プロトタイプを実装し、それぞれ実機で動作確認済みです。GitHub Actions で3プラットフォームのビルドが回っており、[Releases](https://github.com/renatus-novus-x/super-imposer/releases) から各プラットフォーム向けの zip を入手できます（v0.1.1）。Windows 版の取り込みは v0.1.1 で Windows Graphics Capture（後述）になりました。仕様のうち未実装の部分は「プロトタイプの範囲」に明記しています。
 
 ## 概要
 
@@ -75,13 +75,14 @@ make -C mac                 # -> mac/super-imposer-mac / mac/test_source_mac
 | `--crop-a X,Y,W,H` / `--crop-b X,Y,W,H` | 切り取り範囲（クライアント左上からの位置と大きさ。W/H が 0 なら端まで） | A は上端28を除く、B は全体 |
 | `--key RRGGBB` | キー色（前面レイヤで透明になる色） | `FF00FF`（マゼンタ） |
 | `--window` | 貼り付きオーバーレイではなく独立出力ウィンドウにする | オーバーレイ |
+| `--capture auto\|wgc\|print`（Windows のみ） | 取り込みバックエンド。`wgc`＝Windows Graphics Capture、`print`＝PrintWindow、`auto`＝wgc を試し、だめなら print | `auto` |
 
 ## 動作確認の状況（2026-11-25）
 
 - **Linux**：XEiJ（Human68k 3.02）をソースAにし、黒背景を透かして後ろのテスト映像が見える合成を動画で確認。ゲストへのキー入力もオーバーレイ越しに届きました。
-- **Windows**：実機 Windows 10＋Visual Studio 2022 ビルドで、テスト窓同士のオーバーレイ合成と、ソースAの移動への追従を確認。
+- **Windows**：実機 Windows 10＋Visual Studio 2022 ビルドで、テスト窓同士のオーバーレイ合成と、ソースAの移動への追従を確認。その後の実地確認で、実エミュレータ（XEiJ+t、XM6）を相手にすると PrintWindow 方式の取り込みが黒く激しく点滅する問題が判明しました（独立出力ウィンドウモードでは発生せず、オーバーレイで覆われた窓から画面経由で読み直す経路が自分の出力とフィードバックするため）。v0.1.1 で取り込みを Windows Graphics Capture（窓に再描画を要求せず、合成済みの窓表面を直接読む方式）に切り替え、PrintWindow 側の画面読みフォールバックも削除しました。この版での実エミュレータ合成は実地確認待ちです。
 - **macOS**：実機 Mac mini（macOS 14）で、pix68k＋超連射68k（キー色＝黒）の合成を動画で確認。
-- 未確認：クリック透過・フォーカスの実地挙動、全画面・別 Space（macOS）、Retina 機での経路、実エミュレータ相手の Windows 版。
+- 未確認：クリック透過・フォーカスの実地挙動、全画面・別 Space（macOS）、Retina 機での経路、Windows Graphics Capture 版での実エミュレータ合成。
 
 ## 仕様
 
@@ -141,7 +142,7 @@ make -C mac                 # -> mac/super-imposer-mac / mac/test_source_mac
 
 | プラットフォーム | 仕様（製品版） | 現行プロトタイプ |
 |---|---|---|
-| Windows | Windows Graphics Capture | PrintWindow＋GetDIBits |
+| Windows | Windows Graphics Capture | Windows Graphics Capture（Visual Studio ビルド、既定）。PrintWindow＋GetDIBits は比較・フォールバック用に残置 |
 | macOS | ScreenCaptureKit（macOS 12.3 以降） | CGWindowListCreateImage（macOS 14 で非推奨の API） |
 | Ubuntu（Wayland セッション） | ScreenCast ポータル＋PipeWire | 未実装 |
 | Ubuntu（X11 セッション） | X11 のウィンドウ取り込み | XComposite＋XGetImage |
@@ -160,7 +161,7 @@ make -C mac                 # -> mac/super-imposer-mac / mac/test_source_mac
 - 描画部分の自動検出（プロファイル方式を含む）
 - 設定の保存・復元と設定窓／トレイ
 - レイヤ順の入れ替え、fit／fill の切り替え、フィルタ切り替え
-- 製品版の取り込みバックエンド（Windows Graphics Capture、ScreenCaptureKit、Wayland のポータル）
+- 製品版の取り込みバックエンドの残り（ScreenCaptureKit、Wayland のポータル。Windows Graphics Capture は実装済み）
 - Wayland 対応
 
 ## version 1 に入れないもの
@@ -184,5 +185,5 @@ make -C mac                 # -> mac/super-imposer-mac / mac/test_source_mac
 
 1. ~~仕様書（日英 README）~~ ― 完了
 2. ~~単一プラットフォームのプロトタイプ：取り込み、切り取り、キー色合成、全面合成の貼り付きオーバーレイ~~ ― Linux で完了し、Windows／macOS へ展開、3プラットフォームとも実機確認と CI ビルドまで完了
-3. 製品版の取り込みバックエンドへの置き換え（Windows Graphics Capture、ScreenCaptureKit、Wayland のポータル）
+3. 製品版の取り込みバックエンドへの置き換え（Windows Graphics Capture は完了。ScreenCaptureKit、Wayland のポータル）
 4. 仕上げ：設定の保存、整数倍拡大、自動検出と設定窓、そして先の入力の選択肢（コントロールモード）

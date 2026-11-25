@@ -37,15 +37,19 @@ std::wstring widen(const char* s) {
 
 }  // namespace
 
+HWND findWindowByTitle(const char* titleSubstring) {
+    FindState st;
+    st.needle = widen(titleSubstring);
+    EnumWindows(enumProc, reinterpret_cast<LPARAM>(&st));
+    return st.found;
+}
+
 Win32Capture::~Win32Capture() {
     releaseSurface();
 }
 
 bool Win32Capture::findWindow(const char* titleSubstring) {
-    FindState st;
-    st.needle = widen(titleSubstring);
-    EnumWindows(enumProc, reinterpret_cast<LPARAM>(&st));
-    hwnd_ = st.found;
+    hwnd_ = findWindowByTitle(titleSubstring);
     return hwnd_ != nullptr;
 }
 
@@ -122,13 +126,16 @@ bool Win32Capture::grab(Frame& out, const Crop& crop,
                    reinterpret_cast<BITMAPINFO*>(&bi), DIB_RGB_COLORS))
         return false;
 
-    // Some environments report PrintWindow success but hand back an
-    // all-black bitmap (Wine 9.0 does on the first calls). If every
-    // pixel is black, fall back to BitBlt from the window's own DC,
-    // the classic capture route. Note the fallback reads what is on
-    // screen under Wine, so a covered window captures its cover too;
-    // on real Windows, PrintWindow reads the window's own surface
-    // (kept by the Desktop Window Manager) and needs no fallback.
+    // An all-black result means the window did not paint its real
+    // content for us. Actively rendering windows (emulators) do this
+    // whenever their paint path misses the PrintWindow request, and
+    // Wine 9.0 does it on every call. There is deliberately no "read
+    // the screen instead" fallback here: in overlay mode the screen
+    // region of the window shows our own output, so reading it feeds
+    // the composite back into itself and strobes violently (observed
+    // on real Windows with XEiJ and XM6, 2026-11-25; the same setup
+    // in --window mode, where the source is uncovered, looked fine).
+    // Report failure instead; the caller keeps the previous frame.
     bool allBlack = true;
     for (uint8_t v : dib_) {
         if (v != 0) {
@@ -136,16 +143,8 @@ bool Win32Capture::grab(Frame& out, const Crop& crop,
             break;
         }
     }
-    if (!printed || allBlack) {
-        HDC winDC = GetDC(hwnd_);
-        if (!winDC)
-            return printed;
-        BitBlt(memDC_, 0, 0, winW, winH, winDC, 0, 0, SRCCOPY);
-        ReleaseDC(hwnd_, winDC);
-        if (!GetDIBits(memDC_, bitmap_, 0, winH, dib_.data(),
-                       reinterpret_cast<BITMAPINFO*>(&bi), DIB_RGB_COLORS))
-            return false;
-    }
+    if (!printed || allBlack)
+        return false;
 
     out.width = cw;
     out.height = ch;

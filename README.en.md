@@ -4,7 +4,7 @@
 
 Superimpose two windows into one: captures an emulator window and any other app window, crops each to its picture area, and composites them with color-key transparency — a software take on the X68000's superimpose display.
 
-> **Status:** Minimal prototypes for all three platforms — Linux (X11), Windows, and macOS — are implemented and verified on real machines. GitHub Actions builds all three platforms, and per-platform zips are available from [Releases](https://github.com/renatus-novus-x/super-imposer/releases) (v0.1.0). Parts of the specification that are not implemented yet are listed under "Prototype scope".
+> **Status:** Minimal prototypes for all three platforms — Linux (X11), Windows, and macOS — are implemented and verified on real machines. GitHub Actions builds all three platforms, and per-platform zips are available from [Releases](https://github.com/renatus-novus-x/super-imposer/releases) (v0.1.1). Windows capture switched to Windows Graphics Capture in v0.1.1 (see below). Parts of the specification that are not implemented yet are listed under "Prototype scope".
 
 ## Overview
 
@@ -75,13 +75,14 @@ make -C mac                 # -> mac/super-imposer-mac / mac/test_source_mac
 | `--crop-a X,Y,W,H` / `--crop-b X,Y,W,H` | Crop rectangle (offset from the client top-left, plus size; W/H of 0 means "to the edge") | A: top 28 excluded; B: whole window |
 | `--key RRGGBB` | Key color (made transparent in the front layer) | `FF00FF` (magenta) |
 | `--window` | Use the independent output window instead of the attached overlay | overlay |
+| `--capture auto\|wgc\|print` (Windows only) | Capture backend: `wgc` = Windows Graphics Capture, `print` = PrintWindow, `auto` = try wgc, fall back to print | `auto` |
 
 ## Verification status (2026-11-25)
 
 - **Linux**: composited XEiJ (Human68k 3.02) as source A over a test video, with the black background showing the video through it; recorded on video. Keyboard input to the guest also passed through the overlay.
-- **Windows**: on a real Windows 10 machine with the Visual Studio 2022 build, verified the overlay composite with the test windows and that it follows source A when it moves.
+- **Windows**: on a real Windows 10 machine with the Visual Studio 2022 build, verified the overlay composite with the test windows and that it follows source A when it moves. Field testing then found that with real emulators (XEiJ+t, XM6) the PrintWindow capture strobes black violently in overlay mode (it does not happen in the independent-window mode: the screen-reading fallback path feeds the overlay's own output back into the capture). v0.1.1 switches capture to Windows Graphics Capture, which reads the window's composited surface directly without asking the window to redraw, and removes the screen-reading fallback from the PrintWindow backend. Field verification of the new backend against a real emulator is still to come.
 - **macOS**: on a real Mac mini (macOS 14), composited pix68k running ChoRenSha 68k (key color: black) and recorded it on video.
-- Not yet verified: click-through and focus behavior in the field, fullscreen and separate Spaces (macOS), the Retina path, and the Windows build against a real emulator.
+- Not yet verified: click-through and focus behavior in the field, fullscreen and separate Spaces (macOS), the Retina path, and the Windows Graphics Capture build against a real emulator.
 
 ## Specification
 
@@ -141,7 +142,7 @@ The compositing, cropping, and settings code is shared C++ code. Only the window
 
 | Platform | Specification (product) | Current prototype |
 |---|---|---|
-| Windows | Windows Graphics Capture | PrintWindow + GetDIBits |
+| Windows | Windows Graphics Capture | Windows Graphics Capture (Visual Studio build, default); PrintWindow + GetDIBits kept for comparison and fallback |
 | macOS | ScreenCaptureKit (macOS 12.3 or later) | CGWindowListCreateImage (deprecated in macOS 14) |
 | Ubuntu (Wayland session) | ScreenCast portal + PipeWire | Not implemented |
 | Ubuntu (X11 session) | X11 window capture | XComposite + XGetImage |
@@ -160,7 +161,7 @@ The current minimal prototype implements capture, numeric cropping, exact-match 
 - Automatic picture-area detection (including per-emulator profiles)
 - Settings persistence, a settings window, and a tray icon
 - Layer-order swapping, fit/fill selection, and filter selection
-- The product capture backends (Windows Graphics Capture, ScreenCaptureKit, the Wayland portal)
+- The remaining product capture backends (ScreenCaptureKit, the Wayland portal; Windows Graphics Capture is implemented)
 - Wayland support
 
 ## Not in version 1
@@ -184,5 +185,5 @@ These are excluded from version 1 but should not be designed out; they may be ad
 
 1. ~~This specification (English and Japanese READMEs).~~ — done
 2. ~~A single-platform prototype: capture, crop, color-key composite, attached overlay drawing the full composite.~~ — done on Linux, then ported to Windows and macOS; all three are verified on real machines and built in CI
-3. Replace the capture backends with the product ones (Windows Graphics Capture, ScreenCaptureKit, the Wayland portal).
+3. Replace the capture backends with the product ones (Windows Graphics Capture done; ScreenCaptureKit, the Wayland portal).
 4. Refinements: settings persistence, integer scaling, automatic detection and a settings window, and the later input option above (control mode).

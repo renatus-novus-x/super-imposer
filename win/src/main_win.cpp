@@ -15,16 +15,17 @@
 // Usage: super-imposer [--window] [--key RRGGBB]
 //                      [--title-a STR] [--title-b STR]
 //                      [--crop-a X,Y,W,H] [--crop-b X,Y,W,H]
+//                      [--capture auto|wgc|print]
 //                      [--pos X,Y]  (initial position, --window mode)
 // Sources are found by window title substring: "TEST-A" (front, keyed)
 // and "TEST-B" (back) by default. See tools/test_source_win.cpp for
 // test windows.
 
 #ifndef WINVER
-#define WINVER 0x0601         // Windows 7 or later
+#define WINVER 0x0A00         // Windows 10 (per-monitor DPI awareness)
 #endif
 #ifndef _WIN32_WINNT
-#define _WIN32_WINNT 0x0601
+#define _WIN32_WINNT 0x0A00
 #endif
 #include <GLFW/glfw3.h>
 #define GLFW_EXPOSE_NATIVE_WIN32
@@ -33,8 +34,10 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <memory>
 
 #include "capture_win32.h"
+#include "capture_wgc.h"
 
 namespace {
 
@@ -115,11 +118,31 @@ void makePassiveOverlay(GLFWwindow* win) {
 
 }  // namespace
 
+// Capture backend choice (--capture): Auto prefers Windows Graphics
+// Capture and falls back to PrintWindow, Wgc makes Graphics Capture
+// mandatory, Print forces the PrintWindow backend.
+enum class CaptureMode { Auto, Wgc, Print };
+
 int main(int argc, char** argv) {
+    // Physical pixel coordinates everywhere: capture surfaces are in
+    // physical pixels, and a DPI-unaware process would be given
+    // virtualized (scaled) window coordinates by Win32 instead, which
+    // would misplace the overlay and the crop on scaled displays.
+    SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+
     bool overlayMode = true;
+    CaptureMode captureMode = CaptureMode::Auto;
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "--window") == 0) {
             overlayMode = false;
+        } else if (std::strcmp(argv[i], "--capture") == 0 && i + 1 < argc) {
+            const char* v = argv[++i];
+            if (std::strcmp(v, "wgc") == 0)
+                captureMode = CaptureMode::Wgc;
+            else if (std::strcmp(v, "print") == 0)
+                captureMode = CaptureMode::Print;
+            else
+                captureMode = CaptureMode::Auto;
         } else if (std::strcmp(argv[i], "--key") == 0 && i + 1 < argc) {
             unsigned int v = 0;
             std::sscanf(argv[++i], "%x", &v);
@@ -144,15 +167,47 @@ int main(int argc, char** argv) {
     }
 
     // --- Find and prepare the two sources -------------------------------
-    Win32Capture capA, capB;
-    if (!capA.findWindow(g_titleA)) {
-        std::fprintf(stderr, "source A window not found (title: %s)\n", g_titleA);
+    // Windows Graphics Capture is the default backend: it reads the
+    // window's compositor surface without asking the window to redraw
+    // itself, so actively rendering emulators are not disturbed (the
+    // PrintWindow backend makes them flicker black). Auto falls back
+    // to PrintWindow per source when Graphics Capture cannot start.
+    auto makeCapture = [&](const char* title, const char* label)
+        -> std::unique_ptr<ICapture> {
+        if (captureMode != CaptureMode::Print && findWindowByTitle(title)) {
+            if (auto wgc = createWgcCapture()) {
+                if (wgc->findWindow(title))
+                    return wgc;
+                if (captureMode == CaptureMode::Wgc) {
+                    std::fprintf(stderr,
+                                 "Windows Graphics Capture could not capture "
+                                 "source %s (title: %s)\n", label, title);
+                    return nullptr;
+                }
+                std::fprintf(stderr,
+                             "note: Windows Graphics Capture unavailable for "
+                             "source %s, falling back to PrintWindow\n", label);
+            } else if (captureMode == CaptureMode::Wgc) {
+                std::fprintf(stderr,
+                             "Windows Graphics Capture is not supported "
+                             "on this system\n");
+                return nullptr;
+            }
+        }
+        auto pw = std::make_unique<Win32Capture>();
+        if (!pw->findWindow(title)) {
+            std::fprintf(stderr, "source %s window not found (title: %s)\n",
+                         label, title);
+            return nullptr;
+        }
+        return pw;
+    };
+    auto capA = makeCapture(g_titleA, "A");
+    if (!capA)
         return 1;
-    }
-    if (!capB.findWindow(g_titleB)) {
-        std::fprintf(stderr, "source B window not found (title: %s)\n", g_titleB);
+    auto capB = makeCapture(g_titleB, "B");
+    if (!capB)
         return 1;
-    }
 
     // --- Create the display window --------------------------------------
     if (!glfwInit()) {
@@ -203,8 +258,8 @@ int main(int argc, char** argv) {
     // --- Main loop: "latest frame wins" ---------------------------------
     while (!glfwWindowShouldClose(win)) {
         // Capture the newest frame of each source.
-        bool haveA = capA.grab(frameA, g_cropA, true, g_keyR, g_keyG, g_keyB);
-        bool haveB = capB.grab(frameB, g_cropB, false, 0, 0, 0);
+        bool haveA = capA->grab(frameA, g_cropA, true, g_keyR, g_keyG, g_keyB);
+        bool haveB = capB->grab(frameB, g_cropB, false, 0, 0, 0);
         if (haveA) uploadTexture(texA, frameA, texAW, texAH);
         if (haveB) uploadTexture(texB, frameB, texBW, texBH);
         static int dbgFrame = 0;
@@ -224,7 +279,7 @@ int main(int argc, char** argv) {
         // Overlay mode: follow source A's picture area.
         if (overlayMode) {
             int wx = 0, wy = 0, ww = 0, wh = 0;
-            if (capA.geometry(wx, wy, ww, wh) && texAW > 0) {
+            if (capA->geometry(wx, wy, ww, wh) && texAW > 0) {
                 int px = wx + g_cropA.x, py = wy + g_cropA.y;
                 if (px != placedX || py != placedY) {
                     glfwSetWindowPos(win, px, py);
