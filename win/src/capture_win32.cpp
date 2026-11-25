@@ -13,6 +13,9 @@ struct FindState {
 
 BOOL CALLBACK enumProc(HWND hwnd, LPARAM param) {
     auto* st = reinterpret_cast<FindState*>(param);
+    if (!IsWindowVisible(hwnd))
+        return TRUE;  // a hidden helper window is never the target;
+                      // the GUI's window list excludes them too
     wchar_t title[512];
     int len = GetWindowTextW(hwnd, title, 512);
     if (len > 0) {

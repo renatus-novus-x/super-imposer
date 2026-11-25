@@ -118,6 +118,20 @@ void makePassiveOverlay(GLFWwindow* win) {
     SetWindowLongPtr(hwnd, GWL_EXSTYLE, ex);
 }
 
+// A source counts as gone when its window is destroyed OR hidden.
+// Some applications (Java AWT frames with a hide-on-close policy are
+// the known case) only hide their window when the user clicks its
+// close button: the handle stays alive, IsWindow keeps answering
+// true, and capture backends keep receiving the hidden window's
+// surface -- so a bare IsWindow check composites a phantom forever
+// and the application never ends (field report, 2026-11-25).
+// IsWindowVisible follows the WS_VISIBLE flag, so a merely covered
+// or minimized window still counts as present; only a window the
+// owner deliberately hid (or one that no longer exists) is gone.
+bool windowGone(HWND hwnd) {
+    return !hwnd || !IsWindow(hwnd) || !IsWindowVisible(hwnd);
+}
+
 }  // namespace
 
 // Capture backend choice (--capture): Auto prefers Windows Graphics
@@ -270,12 +284,12 @@ int runGuiMode() {
                 stopComposite();
                 st.statusId = STR_STATUS_OUTPUT_CLOSED;
             } else {
-                if (!IsWindow(capA->window())) {
+                if (windowGone(capA->window())) {
                     std::fprintf(stderr,
                                  "source A window closed; exiting\n");
                     break;
                 }
-                if (!st.bGone && !IsWindow(capB->window())) {
+                if (!st.bGone && windowGone(capB->window())) {
                     st.bGone = true;
                     std::fprintf(stderr,
                                  "source B window closed; showing A only\n");
@@ -468,13 +482,13 @@ int main(int argc, char** argv) {
         // Source A is the reference window: when it is closed, the
         // composite has nothing to attach to, so exit instead of
         // leaving a lone overlay showing the last frame.
-        if (!IsWindow(capA->window())) {
+        if (windowGone(capA->window())) {
             std::fprintf(stderr, "source A window closed; exiting\n");
             break;
         }
         // Source B is the back layer: when it is closed, showing
         // source A alone is the natural composite.
-        if (!bGone && !IsWindow(capB->window())) {
+        if (!bGone && windowGone(capB->window())) {
             bGone = true;
             std::fprintf(stderr, "source B window closed; showing A only\n");
         }

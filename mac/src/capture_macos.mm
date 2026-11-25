@@ -203,6 +203,28 @@ bool MacCapture::geometry(int& x, int& y, int& w, int& h) {
     return true;
 }
 
+namespace {
+
+// The macOS capture path lifts pure black slightly: in field
+// captures the keyed background arrives dominated by (1,1,1) with a
+// short dither tail, instead of the exact (0,0,0) the source window
+// shows. An exact comparison then leaves most of the background
+// opaque -- black speckle over source B. A small per-channel
+// tolerance absorbs the lift. (The Windows and Linux captures are
+// bit-exact and keep exact matching.)
+bool keyMatches(uint8_t r, uint8_t g, uint8_t b, uint8_t kr, uint8_t kg,
+                uint8_t kb) {
+    const int kTolerance = 8;
+    auto diff = [](uint8_t a, uint8_t c) {
+        int d = (int)a - (int)c;
+        return d < 0 ? -d : d;
+    };
+    return diff(r, kr) <= kTolerance && diff(g, kg) <= kTolerance &&
+           diff(b, kb) <= kTolerance;
+}
+
+}  // namespace
+
 bool MacCapture::grab(Frame& out, const Crop& crop,
                       bool keyEnabled, uint8_t kr, uint8_t kg, uint8_t kb) {
     if (!windowID_)
@@ -274,17 +296,34 @@ bool MacCapture::grab(Frame& out, const Crop& crop,
     //     row 0 is the TOP row of the window.
     //   - kCGImageAlphaPremultipliedLast | kCGBitmapByteOrder32Big:
     //     memory bytes come out in R, G, B, A order on any host.
+    //   - The context uses the CAPTURED IMAGE's color space, not a
+    //     fresh DeviceRGB. The window image lives in the display's
+    //     color space; drawing it into a different space makes
+    //     CoreGraphics convert with dithering, which lifts pure
+    //     black to a (1,1,1)-style speckle that the exact color key
+    //     then misses (field report, 2026-11-25: the keyed-out
+    //     background stayed as black noise over source B). Same
+    //     space on both sides means no conversion at all, so pixel
+    //     values reach the key comparison bit-exact.
     std::vector<uint8_t> full((size_t)imgW * imgH * 4);
-    CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
+    CGColorSpaceRef cs = CGImageGetColorSpace(image);
+    CGColorSpaceRef fallback = nullptr;
+    if (!cs) {
+        fallback = CGColorSpaceCreateDeviceRGB();
+        cs = fallback;
+    }
     CGContextRef ctx = CGBitmapContextCreate(
         full.data(), imgW, imgH, 8, imgW * 4, cs,
         (CGBitmapInfo)(kCGImageAlphaPremultipliedLast |
                        kCGBitmapByteOrder32Big));
-    CGColorSpaceRelease(cs);
+    if (fallback)
+        CGColorSpaceRelease(fallback);
     if (!ctx) {
         CGImageRelease(image);
         return false;
     }
+    // Same-size draw; interpolation off so nothing resamples either.
+    CGContextSetInterpolationQuality(ctx, kCGInterpolationNone);
     CGContextDrawImage(ctx, CGRectMake(0, 0, (CGFloat)imgW, (CGFloat)imgH),
                        image);
     CGContextRelease(ctx);
@@ -293,8 +332,8 @@ bool MacCapture::grab(Frame& out, const Crop& crop,
     // Copy the crop area out of the full buffer, applying the color
     // key on the way (mirrors the Linux version's conversion loop).
     // The buffer is premultiplied, but window content is opaque in
-    // practice (alpha 255), so RGB reaches us unscaled and the exact
-    // key comparison holds; alpha is overwritten here either way.
+    // practice (alpha 255), so RGB reaches us unscaled; alpha is
+    // overwritten here either way.
     out.width = pw;
     out.height = ph;
     out.rgba.resize((size_t)pw * ph * 4);
@@ -309,7 +348,7 @@ bool MacCapture::grab(Frame& out, const Crop& crop,
             dst[x * 4 + 1] = g;
             dst[x * 4 + 2] = b;
             dst[x * 4 + 3] =
-                (keyEnabled && r == kr && g == kg && b == kb) ? 0 : 255;
+                (keyEnabled && keyMatches(r, g, b, kr, kg, kb)) ? 0 : 255;
         }
     }
     return true;
