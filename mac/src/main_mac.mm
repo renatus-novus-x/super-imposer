@@ -167,7 +167,7 @@ int runGuiMode() {
     // No OpenGL version / profile hints, as in CLI mode: the legacy
     // 2.1 context is what both the fixed-function composite and the
     // OpenGL2 ImGui backend are written against.
-    GLFWwindow* gui = glfwCreateWindow(760, 700, "super-imposer",
+    GLFWwindow* gui = glfwCreateWindow(760, 700, "super-imposer " SUPER_IMPOSER_VERSION,
                                        nullptr, nullptr);
     if (!gui) {
         std::fprintf(stderr, "glfwCreateWindow failed\n");
@@ -342,11 +342,44 @@ int runGuiMode() {
     return 0;
 }
 
+void printUsage() {
+    std::printf(
+        "super-imposer %s (built %s)\n"
+        "Usage:\n"
+        "  super-imposer            open the settings GUI\n"
+        "  super-imposer [options]  composite immediately\n"
+        "Options:\n"
+        "  --title-a STR     source A window title substring (default TEST-A)\n"
+        "  --title-b STR     source B window title substring (default TEST-B)\n"
+        "  --crop-a X,Y,W,H  crop of A (client coordinates; W/H 0 = to the edge)\n"
+        "  --crop-b X,Y,W,H  crop of B (client coordinates; W/H 0 = to the edge)\n"
+        "  --key RRGGBB      key color of A (default 000000)\n"
+        "  --window          independent output window (default: overlay on A)\n"
+        "  --version         print version and exit\n"
+        "  --help            print this help and exit\n",
+        SUPER_IMPOSER_VERSION, SUPER_IMPOSER_BUILD_STAMP);
+}
+
 int main(int argc, char** argv) {
     @autoreleasepool {
+        for (int i = 1; i < argc; ++i) {
+            if (std::strcmp(argv[i], "--version") == 0) {
+                std::printf("super-imposer %s (built %s)\n",
+                            SUPER_IMPOSER_VERSION, SUPER_IMPOSER_BUILD_STAMP);
+                return 0;
+            }
+            if (std::strcmp(argv[i], "--help") == 0) {
+                printUsage();
+                return 0;
+            }
+        }
+        // No arguments: open the settings GUI and let the user pick
+        // the source windows (see runGuiMode). Any argument at all
         // selects the classic command-line behavior below.
         if (argc == 1)
             return runGuiMode();
+        std::fprintf(stderr, "super-imposer %s (built %s)\n",
+                     SUPER_IMPOSER_VERSION, SUPER_IMPOSER_BUILD_STAMP);
         bool overlayMode = true;
         for (int i = 1; i < argc; ++i) {
             if (std::strcmp(argv[i], "--window") == 0) {

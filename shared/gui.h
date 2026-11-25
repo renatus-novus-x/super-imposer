@@ -25,6 +25,8 @@
 
 #include <GLFW/glfw3.h>
 
+#include "version.h"
+
 #include <cstdint>
 #include <functional>
 #include <string>

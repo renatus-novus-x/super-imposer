@@ -346,6 +346,11 @@ void guiDrawFrame(GLFWwindow* win, GuiState& st, const GuiCallbacks& cb) {
                 st.lang = 1;
             ImGui::EndMenu();
         }
+        char vbuf[48];
+        std::snprintf(vbuf, sizeof(vbuf), "v%s", SUPER_IMPOSER_VERSION);
+        ImGui::SetCursorPosX(ImGui::GetWindowWidth() -
+                             ImGui::CalcTextSize(vbuf).x - 16.0f);
+        ImGui::TextUnformatted(vbuf);
         ImGui::EndMenuBar();
     }
 

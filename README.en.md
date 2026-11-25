@@ -4,7 +4,7 @@
 
 Superimpose two windows into one: captures an emulator window and any other app window, crops each to its picture area, and composites them with color-key transparency — a software take on the X68000's superimpose display.
 
-> **Status:** Minimal prototypes for all three platforms — Linux (X11), Windows, and macOS — are implemented and verified on real machines. GitHub Actions builds all three platforms, and per-platform zips are available from [Releases](https://github.com/renatus-novus-x/super-imposer/releases) (v0.1.4; the macOS build is a universal binary for arm64 and x86_64). Windows capture switched to Windows Graphics Capture in v0.1.1 (see below). Parts of the specification that are not implemented yet are listed under "Prototype scope".
+> **Status:** Minimal prototypes for all three platforms — Linux (X11), Windows, and macOS — are implemented and verified on real machines. GitHub Actions builds all three platforms, and per-platform zips are available from [Releases](https://github.com/renatus-novus-x/super-imposer/releases) (v0.1.5; the macOS build is a universal binary for arm64 and x86_64). Windows capture switched to Windows Graphics Capture in v0.1.1 (see below). Parts of the specification that are not implemented yet are listed under "Prototype scope".
 
 ## Overview
 
@@ -67,6 +67,10 @@ make -C mac                 # -> mac/super-imposer-mac / mac/test_source_mac
 ./mac/super-imposer-mac     # Screen Recording permission is required
 ```
 
+### GUI mode (no arguments)
+
+Started without arguments, the program opens a settings GUI: pick sources A and B from a list of open windows and press the start button to begin compositing. Settings such as the crop rectangles, the key color, and the display mode live under an "Advanced" header and stay hidden until opened. The settings window stays open while compositing, and its stop button returns to the selection screen. Giving any argument at all keeps the classic behavior of compositing immediately (table below). The GUI is bilingual (Japanese / English), switchable from the "Language" menu at the top; the initial language follows the OS display language. The settings window's title and the right end of its menu bar show the version, so the running build can always be identified (the command line prints it too, with `--version`). The Japanese font (M PLUS 1p, SIL Open Font License 1.1) is embedded in the program, so no font file needs to be installed.
+
 ### Command-line options (all platforms)
 
 | Option | Meaning | Default |
@@ -76,12 +80,14 @@ make -C mac                 # -> mac/super-imposer-mac / mac/test_source_mac
 | `--key RRGGBB` | Key color (made transparent in the front layer) | `000000` (black) |
 | `--window` | Use the independent output window instead of the attached overlay | overlay |
 | `--capture auto\|wgc\|print` (Windows only) | Capture backend: `wgc` = Windows Graphics Capture, `print` = PrintWindow, `auto` = try wgc, fall back to print | `auto` |
+| `--version` | Print the version and build date/time, then exit | — |
+| `--help` | Print usage, then exit | — |
 
 ## Verification status (2026-11-25)
 
 - **Linux**: composited XEiJ (Human68k 3.02) as source A over a test video, with the black background showing the video through it; recorded on video. Keyboard input to the guest also passed through the overlay.
-- **Windows**: on a real Windows 10 machine with the Visual Studio 2022 build, verified the overlay composite with the test windows and that it follows source A when it moves. Field testing then found that with real emulators (XEiJ+t, XM6) the PrintWindow capture strobes black violently in overlay mode (it does not happen in the independent-window mode: the screen-reading fallback path feeds the overlay's own output back into the capture). v0.1.1 switches capture to Windows Graphics Capture, which reads the window's composited surface directly without asking the window to redraw, and removes the screen-reading fallback from the PrintWindow backend. That build is field-verified: flicker-free compositing in the attached overlay against both XEiJ+t and XM6 (both have black backgrounds, so the key color was black; from v0.1.3 black is the default).
-- **macOS**: on a real Mac mini (macOS 14), composited pix68k running ChoRenSha 68k (key color: black) and recorded it on video.
+- **Windows**: on a real Windows 10 machine with the Visual Studio 2022 build, verified the overlay composite with the test windows and that it follows source A when it moves. Field testing then found that with real emulators (XEiJ+t, XM6) the PrintWindow capture strobes black violently in overlay mode (it does not happen in the independent-window mode: the screen-reading fallback path feeds the overlay's own output back into the capture). v0.1.1 switches capture to Windows Graphics Capture, which reads the window's composited surface directly without asking the window to redraw, and removes the screen-reading fallback from the PrintWindow backend. That build is field-verified: flicker-free compositing in the attached overlay against both XEiJ+t and XM6 (both have black backgrounds, so the key color was black; from v0.1.3 black is the default). In v0.1.5 the source-A exit check was widened: an application that only hides its window when its close button is clicked (XEiJ) now also ends the composite, because the window becoming invisible counts as closed (field-verified with both XM6 TypeG and XEiJ).
+- **macOS**: on a real Mac mini (macOS 14), composited pix68k running ChoRenSha 68k (key color: black) and recorded it on video. In v0.1.5, a speckle problem — pure black lifted slightly on the capture side, so keying left black noise behind — was fixed by avoiding the color-space conversion and allowing a small tolerance in the key comparison; field-verified.
 - Not yet verified: click-through and focus behavior in the field, fullscreen and separate Spaces (macOS), and the Retina path.
 
 ## Specification
@@ -92,7 +98,7 @@ The following is the version 1 specification. Differences from the current proto
 
 - Two sources, A and B. Each source is selected from the list of running windows.
 - Source A is the front layer by default and is the layer the color key applies to. The layer order (which source is in front) can be swapped.
-- If source A's window is closed, the application exits too (a lone front layer holding the last frame makes no sense). If source B's window is closed, the last captured frame is kept and compositing continues.
+- If source A's window is closed, the application exits too (a lone front layer holding the last frame makes no sense). If source B's window is closed, the output switches to source A alone (with the back layer gone, showing the one remaining picture is the natural result).
 
 ### Cropping
 
@@ -156,10 +162,10 @@ The compositing, cropping, and settings code is shared C++ code. Only the window
 
 ## Prototype scope
 
-The current minimal prototype implements capture, numeric cropping, exact-match color-key compositing, the attached overlay and the independent output window, and following source A when it moves. Not implemented yet:
+The current minimal prototype implements capture, numeric cropping, color-key compositing (exact match; on macOS a small tolerance absorbs the capture side's lift of pure black), the attached overlay and the independent output window, following source A when it moves, and a settings GUI (opened when started without arguments: pick windows from a list, set crops and the key color, start/stop). Not implemented yet:
 
 - Automatic picture-area detection (including per-emulator profiles)
-- Settings persistence, a settings window, and a tray icon
+- Settings persistence and a tray icon
 - Layer-order swapping, fit/fill selection, and filter selection
 - The remaining product capture backends (ScreenCaptureKit, the Wayland portal; Windows Graphics Capture is implemented)
 - Wayland support
