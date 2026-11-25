@@ -1,0 +1,317 @@
+// super-imposer -- minimal prototype (macOS).
+//
+// macOS counterpart of the Linux version's src/main.cpp. The flow is
+// identical: capture two windows, crop each to its picture area,
+// composite them with a color key, and show the result in one of two
+// display modes:
+//
+//   --overlay (default): a borderless window placed exactly over
+//                        source A's picture area. It never takes
+//                        keyboard focus and ignores mouse events, so
+//                        the emulator underneath stays fully usable.
+//   --window:            a normal, independent output window.
+//
+// Rendering uses the OpenGL fixed-function pipeline via GLFW.
+// IMPORTANT: on macOS this only works with the LEGACY OpenGL 2.1
+// profile. Do not request a core profile or a context version of
+// 3.2+ (GLFW_OPENGL_PROFILE / GLFW_CONTEXT_VERSION_* hints): macOS
+// would hand out a core-profile context and the fixed-function
+// pipeline would disappear. With no version hints, GLFW creates a
+// 2.1 legacy context, which has everything this program needs.
+//
+// Capturing other apps' windows requires the Screen Recording
+// permission (System Settings > Privacy & Security > Screen
+// Recording). Without it, window titles are hidden from us and
+// captures come back without content. The program asks at startup
+// via CGPreflightScreenCaptureAccess / CGRequestScreenCaptureAccess.
+//
+// Usage: super-imposer-mac [--window] [--key RRGGBB]
+//                          [--title-a STR] [--title-b STR]
+//                          [--crop-a X,Y,W,H] [--crop-b X,Y,W,H]
+// Sources are found by window title substring: "TEST-A" (front,
+// keyed) and "TEST-B" (back) by default. See tools/test_source_mac.mm
+// for test windows. Crop values are in POINTS (see capture_macos.h).
+
+#include <GLFW/glfw3.h>
+#define GLFW_EXPOSE_NATIVE_COCOA
+#include <GLFW/glfw3native.h>
+
+#import <Cocoa/Cocoa.h>
+#include <CoreGraphics/CGRemoteOperation.h>  // CGPreflightScreenCaptureAccess
+
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+
+#include "capture_macos.h"
+
+namespace {
+
+// Key color of source A (magenta by default, like a classic chroma key).
+uint8_t g_keyR = 255, g_keyG = 0, g_keyB = 255;
+
+// Crop for source A: the test emulator draws a 28 pt menu bar on top
+// of its window; the picture area starts below it. Source B is used
+// whole. Both can be overridden with --crop-a / --crop-b.
+Crop g_cropA{0, 28, 0, 0};
+Crop g_cropB{0, 0, 0, 0};
+const char* g_titleA = "TEST-A";
+const char* g_titleB = "TEST-B";
+
+bool parseCrop(const char* s, Crop& c) {
+    int x = 0, y = 0, w = 0, h = 0;
+    if (std::sscanf(s, "%d,%d,%d,%d", &x, &y, &w, &h) != 4)
+        return false;
+    c.x = x; c.y = y; c.w = w; c.h = h;
+    return true;
+}
+
+// Upload a frame to a texture (full upload when the size changed,
+// sub-image upload otherwise). Identical to the Linux version.
+void uploadTexture(GLuint tex, const Frame& f, int& texW, int& texH) {
+    glBindTexture(GL_TEXTURE_2D, tex);
+    if (f.width != texW || f.height != texH) {
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, f.width, f.height, 0,
+                     GL_RGBA, GL_UNSIGNED_BYTE, f.rgba.data());
+        texW = f.width;
+        texH = f.height;
+    } else {
+        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, f.width, f.height,
+                        GL_RGBA, GL_UNSIGNED_BYTE, f.rgba.data());
+    }
+}
+
+// Draw one textured quad covering the whole viewport.
+// For "fill", the texture is cropped (via texture coordinates) so the
+// picture covers the viewport without distortion.
+// Identical to the Linux version.
+void drawQuad(GLuint tex, int texW, int texH, int viewW, int viewH, bool fill) {
+    float u0 = 0.0f, v0 = 0.0f, u1 = 1.0f, v1 = 1.0f;
+    if (fill && texW > 0 && texH > 0) {
+        double srcAspect = static_cast<double>(texW) / texH;
+        double dstAspect = static_cast<double>(viewW) / viewH;
+        if (srcAspect > dstAspect) {        // source wider: crop left/right
+            double vis = dstAspect / srcAspect;
+            u0 = static_cast<float>((1.0 - vis) / 2);
+            u1 = static_cast<float>(1.0 - (1.0 - vis) / 2);
+        } else {                            // source taller: crop top/bottom
+            double vis = srcAspect / dstAspect;
+            v0 = static_cast<float>((1.0 - vis) / 2);
+            v1 = static_cast<float>(1.0 - (1.0 - vis) / 2);
+        }
+    }
+    glBindTexture(GL_TEXTURE_2D, tex);
+    glBegin(GL_QUADS);
+    glTexCoord2f(u0, v1); glVertex2f(-1.0f, -1.0f);
+    glTexCoord2f(u1, v1); glVertex2f( 1.0f, -1.0f);
+    glTexCoord2f(u1, v0); glVertex2f( 1.0f,  1.0f);
+    glTexCoord2f(u0, v0); glVertex2f(-1.0f,  1.0f);
+    glEnd();
+}
+
+// Make the GLFW window a passive overlay: click-through, floating,
+// present on all Spaces, and shown without activating this app.
+//
+// Limitations of doing this without an NSWindow subclass (which GLFW
+// does not let us inject):
+//   - A truly non-activating window on macOS is an NSPanel with
+//     NSWindowStyleMaskNonactivatingPanel. What we can do here is
+//     rely on two facts: a borderless NSWindow does not become key
+//     by default, and with ignoresMouseEvents it cannot be clicked
+//     at all. In practice the overlay therefore never takes keyboard
+//     focus, but this is "best effort", not a guarantee.
+//     TO VERIFY on real hardware (focus behavior, fullscreen apps).
+void makePassiveOverlay(GLFWwindow* win) {
+    NSWindow* nswin = glfwGetCocoaWindow(win);
+    if (!nswin)
+        return;
+    // Click-through: all mouse events land on the window below.
+    [nswin setIgnoresMouseEvents:YES];
+    // Float above normal windows, including other apps' windows.
+    [nswin setLevel:NSFloatingWindowLevel];
+    // Appear on every Space, and also over fullscreen apps.
+    [nswin setCollectionBehavior:
+               NSWindowCollectionBehaviorCanJoinAllSpaces |
+               NSWindowCollectionBehaviorFullScreenAuxiliary];
+    [nswin setHasShadow:NO];
+    // Show the window without activating this application.
+    [nswin orderFrontRegardless];
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+    @autoreleasepool {
+        bool overlayMode = true;
+        for (int i = 1; i < argc; ++i) {
+            if (std::strcmp(argv[i], "--window") == 0) {
+                overlayMode = false;
+            } else if (std::strcmp(argv[i], "--key") == 0 && i + 1 < argc) {
+                unsigned int v = 0;
+                std::sscanf(argv[++i], "%x", &v);
+                g_keyR = static_cast<uint8_t>(v >> 16);
+                g_keyG = static_cast<uint8_t>(v >> 8);
+                g_keyB = static_cast<uint8_t>(v);
+            } else if (std::strcmp(argv[i], "--title-a") == 0 && i + 1 < argc) {
+                g_titleA = argv[++i];
+            } else if (std::strcmp(argv[i], "--title-b") == 0 && i + 1 < argc) {
+                g_titleB = argv[++i];
+            } else if (std::strcmp(argv[i], "--crop-a") == 0 && i + 1 < argc) {
+                parseCrop(argv[++i], g_cropA);
+            } else if (std::strcmp(argv[i], "--crop-b") == 0 && i + 1 < argc) {
+                parseCrop(argv[++i], g_cropB);
+            }
+        }
+
+        // --- Screen Recording permission ----------------------------
+        // Without it, other apps' window titles are hidden and window
+        // captures come back empty. Ask once at startup; if the user
+        // has already denied, macOS shows nothing here and the user
+        // must enable it in System Settings instead.
+        if (!CGPreflightScreenCaptureAccess()) {
+            std::fprintf(stderr,
+                         "super-imposer: Screen Recording permission "
+                         "not granted; requesting...\n");
+            CGRequestScreenCaptureAccess();
+        }
+
+        // --- Find and prepare the two sources -----------------------
+        MacCapture capA, capB;
+        if (!capA.findWindow(g_titleA)) {
+            std::fprintf(stderr, "source A window not found (title: %s)\n",
+                         g_titleA);
+            return 1;
+        }
+        if (!capB.findWindow(g_titleB)) {
+            std::fprintf(stderr, "source B window not found (title: %s)\n",
+                         g_titleB);
+            return 1;
+        }
+
+        // --- Create the display window ------------------------------
+        if (!glfwInit()) {
+            std::fprintf(stderr, "glfwInit failed\n");
+            return 1;
+        }
+        // NOTE: no OpenGL version / profile hints here on purpose.
+        // The defaults give a legacy OpenGL 2.1 context on macOS;
+        // asking for 3.2+ core would remove the fixed-function
+        // pipeline this program is written against.
+        glfwWindowHint(GLFW_FOCUSED, GLFW_FALSE);  // do not steal focus
+        if (overlayMode) {
+            glfwWindowHint(GLFW_DECORATED, GLFW_FALSE);
+            glfwWindowHint(GLFW_FLOATING, GLFW_TRUE);
+        }
+        GLFWwindow* win = glfwCreateWindow(640, 452,
+                                           "super-imposer (prototype)",
+                                           nullptr, nullptr);
+        if (!win) {
+            std::fprintf(stderr, "glfwCreateWindow failed\n");
+            glfwTerminate();
+            return 1;
+        }
+        glfwMakeContextCurrent(win);
+        glfwSwapInterval(1);
+        if (overlayMode)
+            makePassiveOverlay(win);
+
+        // --- Fixed-function pipeline setup --------------------------
+        glEnable(GL_TEXTURE_2D);
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        glEnable(GL_ALPHA_TEST);
+        glAlphaFunc(GL_GREATER, 0.5f);
+        glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+
+        GLuint texA = 0, texB = 0;
+        glGenTextures(1, &texA);
+        glGenTextures(1, &texB);
+        int texAW = 0, texAH = 0, texBW = 0, texBH = 0;
+        // Emulator layer: nearest (sharp pixels). Back layer: linear.
+        glBindTexture(GL_TEXTURE_2D, texA);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        glBindTexture(GL_TEXTURE_2D, texB);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+
+        Frame frameA, frameB;
+        int placedX = -1, placedY = -1, placedW = -1, placedH = -1;
+        bool overlayShown = true;
+
+        // --- Main loop: "latest frame wins" -------------------------
+        while (!glfwWindowShouldClose(win)) {
+            // Capture the newest frame of each source.
+            bool haveA = capA.grab(frameA, g_cropA, true,
+                                   g_keyR, g_keyG, g_keyB);
+            bool haveB = capB.grab(frameB, g_cropB, false, 0, 0, 0);
+            if (haveA) uploadTexture(texA, frameA, texAW, texAH);
+            if (haveB) uploadTexture(texB, frameB, texBW, texBH);
+            static bool debugged = false;
+            if (!debugged && std::getenv("SI_DEBUG")) {
+                debugged = true;
+                auto center = [](const Frame& f) {
+                    if (f.width == 0) return;
+                    const uint8_t* p = &f.rgba[(static_cast<size_t>(f.height / 2) * f.width + f.width / 2) * 4];
+                    std::fprintf(stderr, "  center pixel RGBA = %d %d %d %d\n", p[0], p[1], p[2], p[3]);
+                };
+                std::fprintf(stderr, "grab A: %s (%dx%d)\n", haveA ? "ok" : "FAILED", frameA.width, frameA.height);
+                center(frameA);
+                std::fprintf(stderr, "grab B: %s (%dx%d)\n", haveB ? "ok" : "FAILED", frameB.width, frameB.height);
+                center(frameB);
+            }
+
+            // Overlay mode: follow source A's picture area.
+            // Positions and sizes here are in POINTS. Quartz window
+            // bounds (CGWindowList) and GLFW window positions share
+            // the same space -- origin at the top-left of the main
+            // display, y growing downward -- so the values can be
+            // passed through directly. (Multi-display setups:
+            // TO VERIFY on real hardware.)
+            if (overlayMode) {
+                int wx = 0, wy = 0, ww = 0, wh = 0;
+                if (capA.geometry(wx, wy, ww, wh)) {
+                    if (!overlayShown) {
+                        glfwShowWindow(win);
+                        overlayShown = true;
+                    }
+                    int px = wx + g_cropA.x, py = wy + g_cropA.y;
+                    int pw = g_cropA.w <= 0 ? ww - g_cropA.x : g_cropA.w;
+                    int ph = g_cropA.h <= 0 ? wh - g_cropA.y : g_cropA.h;
+                    if (pw < 1) pw = 1;
+                    if (ph < 1) ph = 1;
+                    if (px != placedX || py != placedY) {
+                        glfwSetWindowPos(win, px, py);
+                        placedX = px;
+                        placedY = py;
+                    }
+                    if (pw != placedW || ph != placedH) {
+                        glfwSetWindowSize(win, pw, ph);
+                        placedW = pw;
+                        placedH = ph;
+                    }
+                } else if (overlayShown) {
+                    // Source is minimized or gone: hide the overlay
+                    // instead of leaving a stale picture behind.
+                    glfwHideWindow(win);
+                    overlayShown = false;
+                }
+            }
+
+            int viewW = 0, viewH = 0;
+            glfwGetFramebufferSize(win, &viewW, &viewH);
+            glViewport(0, 0, viewW, viewH);
+            glClear(GL_COLOR_BUFFER_BIT);
+            if (texBW > 0)  // back layer first
+                drawQuad(texB, texBW, texBH, viewW, viewH, true);
+            if (texAW > 0)  // front layer (keyed) on top
+                drawQuad(texA, texAW, texAH, viewW, viewH, false);
+            glfwSwapBuffers(win);
+            glfwPollEvents();
+        }
+
+        glfwDestroyWindow(win);
+        glfwTerminate();
+        return 0;
+    }
+}
