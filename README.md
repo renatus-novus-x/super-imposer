@@ -1,121 +1,188 @@
 # super-imposer
 
-[English](README.md) | [日本語](README.ja.md)
+[日本語](README.md) | [English](README.en.md)
 
-Superimpose two windows into one: captures an emulator window and any other app window, crops each to its picture area, and composites them with color-key transparency — a software take on the X68000's superimpose display.
+2つのウィンドウを1つに重ねる：エミュレータのウィンドウともう1つのアプリのウィンドウを取り込み、それぞれ描画部分だけを切り取り、キー色の透明化で合成します。X68000 のスーパーインポーズ表示をソフトウェアで再現する試みです。
 
-> **Status:** Specification phase. This repository currently contains this specification only; no code yet.
+> **現状：** Linux（X11）／Windows／macOS の3プラットフォーム分の最小プロトタイプを実装し、それぞれ実機で動作確認済みです。GitHub Actions で3プラットフォームのビルドが回っており、[Releases](https://github.com/renatus-novus-x/super-imposer/releases) から各プラットフォーム向けの zip を入手できます（v0.1.0）。仕様のうち未実装の部分は「プロトタイプの範囲」に明記しています。
 
-## Overview
+## 概要
 
-On the original X68000, superimpose was done by the dedicated display: the computer's picture was combined with an external video picture (such as television) so that one showed through parts of the other. Modern emulators have no equivalent, and general-purpose tools such as OBS can composite windows but are built for streaming and recording, not for this single purpose.
+実機の X68000 では、スーパーインポーズは専用の表示回路が行っていました。コンピュータの画面と外部映像（テレビなど）を合成し、一方が他方を透かして見える表示です。現代のエミュレータに相当する機能はなく、OBS のような汎用ツールでもウィンドウ合成はできますが、配信・録画のための道具であり、この用途専用ではありません。
 
-super-imposer recreates that experience in software, without modifying any emulator:
+super-imposer は、エミュレータに一切手を入れず、この体験をソフトウェアで再現します。
 
-1. Capture the **drawing area only** of an emulator window (source A).
-2. Capture the **drawing area only** of any other application's window (source B).
-3. Composite the two pictures and show the result in one of two display modes: an **attached overlay** placed exactly over source A's picture area (the primary mode — no extra window to manage), or an **independent output window**.
+1. エミュレータのウィンドウの**描画部分だけ**を取り込む（ソースA）。
+2. もう1つのアプリのウィンドウの**描画部分だけ**を取り込む（ソースB）。
+3. 2つの画面を合成し、2つの表示モードのどちらかで表示する：ソースAの描画部分にぴったり重なる**貼り付きオーバーレイ**（本命。管理すべき窓が増えない）、または**独立出力ウィンドウ**。
 
 ```
-[ Emulator window ] --capture+crop--+
-                                      +--> [ Attached overlay on source A ]
-[ Any other window ] --capture+crop--+    or [ Independent output window ]
+[ エミュレータの窓 ] --取り込み+切り取り--+
+                                            +--> [ ソースAに貼り付くオーバーレイ ]
+[ もう1つの窓     ] --取り込み+切り取り--+    または [ 独立出力ウィンドウ ]
 ```
 
-## Intended use
+## 想定する使い方
 
-- Source A: an X68000 emulator such as XEiJ, WebX68k, or XM6 TypeG; MSX emulators such as openMSX also work, because any window can be a source.
-- Source B: any application window — a video player, a camera preview, a browser, another emulator, and so on.
-- Typical setup: the external picture fills the output, and the emulator picture is drawn on top with its key color made transparent, like the original superimpose display. The layer order can also be swapped.
+- ソースA：XEiJ、WebX68k、XM6 TypeG などの X68000 エミュレータ。どんな窓でもソースにできるため、openMSX などの MSX エミュレータでも使えます。
+- ソースB：動画プレイヤー、カメラのプレビュー、ブラウザ、別のエミュレータなど、任意のアプリのウィンドウ。
+- 典型的な構成：外部映像を全面に表示し、エミュレータの画面をキー色だけ透明にして上に重ねる、実機のスーパーインポーズと同じ重ね方です。レイヤの前後は入れ替えもできます。
 
-## Specification
+## ビルドと実行
 
-### Sources
+### Linux（X11）
 
-- Two sources, A and B. Each source is selected from the list of running windows.
-- Source A is the front layer by default and is the layer the color key applies to. The layer order (which source is in front) can be swapped.
-- If a source window is closed, the last captured frame is kept and the output indicates that the source is gone.
+依存パッケージ（Debian/Ubuntu の例）：`libglfw3-dev libxcomposite-dev libx11-dev libxext-dev libgl1-mesa-dev`
 
-### Cropping
+```sh
+make GLFW_PREFIX=/usr XCOMP_PREFIX=/usr   # -> super-imposer / test_source
+./test_source &                            # テスト窓A・B（1つのプログラムで両方）
+./super-imposer                            # 貼り付きオーバーレイ（既定）
+```
 
-A window capture includes the title bar and frame, and the picture area inside a window is not always the window's client area: XEiJ has a menu bar inside its window, and WebX68k shows its picture inside a browser page with margins. Cropping is therefore a core part of the specification, in three steps:
+### Windows
 
-1. Capture the whole window.
-2. Adjust a crop rectangle (left, top, width, height) per source, both numerically and by dragging on a preview.
-3. Save the rectangle per application / window title and restore it on the next launch.
+Visual Studio 2022 用のソリューションが `win/` にあります。GLFW の公式バイナリパッケージ（glfw-3.3.10.bin.WIN64）を `win/` の中に展開してから：
 
-The rectangle is stored as an offset from the top-left of the window's client area plus a size, so it follows the window when it moves. If the source window is resized, the user is prompted to re-check the rectangle.
+```bat
+msbuild win\super-imposer.sln /p:Configuration=Release /p:Platform=x64
+    -> win\x64\Release\super-imposer.exe / test_source_win.exe
+```
 
-Automatic detection of the picture area **is** included in version 1, profile-first:
+GLFW の場所は `win/Directory.Build.props` の `GLFW_DIR` で変更できます。MinGW でのクロスコンパイル用に `win/Makefile.mingw` もあります。
 
-1. **Per-emulator profiles (primary):** a profile keyed by process name and window title gives the known layout of that emulator — the crop rectangle relative to the client area, plus the expected aspect ratio. Native applications with a fixed layout (such as XM6 TypeG, or XEiJ with its in-window menu bar) are handled this way.
-2. **Generic detection (fallback):** when no profile matches, trim uniform borders and find the largest rectangle that matches an expected aspect ratio. This is the main route for WebX68k, whose picture sits inside a browser page whose layout changes with the browser and zoom level.
-3. **Manual fine-tuning (always available):** the detected rectangle can be adjusted as described above, and the saved manual result takes precedence over detection on the next launch.
+```bat
+test_source_win.exe A
+test_source_win.exe B
+super-imposer.exe
+```
 
-### Compositing
+### macOS
 
-- The output aspect ratio follows source A. Source B is fitted to the output in one of three modes: **fit** (whole picture visible), **fill** (fill the output, cropping the overflow), or **stretch**.
-- Color key: pixels of the front layer that exactly match the key color become transparent. An optional tolerance (allowed color distance) may be provided as a setting.
-- Implementation note: the key is applied on the CPU while uploading each frame — key-color pixels get alpha 0, all others alpha 255 — and the actual blending is done by the fixed-function OpenGL pipeline (alpha test and alpha blending). No shaders are required for version 1.
-- Scaling filter can be switched between nearest (sharp pixels) and linear (smooth). An integer-scaling mode for the emulator layer is desirable.
-- Frames are handled "latest frame wins": the output runs at the display refresh rate (typically 60 Hz) and always shows the newest frame of each source, even when a source updates at a different rate. Target latency is within 2 frames.
+```sh
+brew install glfw
+make -C mac                 # -> mac/super-imposer-mac / mac/test_source_mac
+./mac/test_source_mac A &
+./mac/test_source_mac B &
+./mac/super-imposer-mac     # 画面収録の許可が必要
+```
 
-### Display modes
+### 起動オプション（3プラットフォーム共通）
 
-The composite is shown in one of two modes, which share the same capture and compositing core. In both modes the application also has a **settings window** (a normal window that takes focus, where sources and options are configured), and the application is managed from the settings window and from a tray / status-bar icon. Neither display mode ever takes keyboard focus: keyboard focus stays with the emulator window at all times, so keys and gamepads operate the emulator while the composite is shown — no input forwarding is needed in version 1. This also avoids emulators that pause when they lose focus. GLFW alone cannot provide this behavior, so the display windows are adjusted with a small amount of per-OS native code (extended window styles on Windows, a non-activating panel style on macOS, window-manager hints on X11), alongside the capture backends.
+| オプション | 意味 | 既定値 |
+|---|---|---|
+| `--title-a STR` / `--title-b STR` | タイトルの部分一致でソース窓を選ぶ | `TEST-A` / `TEST-B` |
+| `--crop-a X,Y,W,H` / `--crop-b X,Y,W,H` | 切り取り範囲（クライアント左上からの位置と大きさ。W/H が 0 なら端まで） | A は上端28を除く、B は全体 |
+| `--key RRGGBB` | キー色（前面レイヤで透明になる色） | `FF00FF`（マゼンタ） |
+| `--window` | 貼り付きオーバーレイではなく独立出力ウィンドウにする | オーバーレイ |
 
-**Attached overlay (primary).** A borderless, display-only window is placed exactly over source A's picture area (the crop rectangle, in screen coordinates), so the user keeps working with what looks and feels like the original two windows — there is no third window to place, resize, or close.
+## 動作確認の状況（2026-11-25）
 
-- In this mode the overlay must also be **transparent to mouse input** (click-through), so clicks on the picture area reach the emulator below; the parts of the emulator window outside the picture area (its menu bar, for example) stay directly usable as usual.
-- The overlay follows source A: it tracks moves and resizes, hides when source A is minimized or fully covered by other windows, and reappears with it. Maximizing and fullscreen are done on the emulator as usual — when source A fills the screen (borderless fullscreen), the overlay covers the screen with it. Exclusive fullscreen, which does not allow another window on top, and native fullscreen Spaces on macOS may not accept an overlay; the independent mode is the fallback there.
-- The output size in this mode is source A's picture size; to see a larger picture, enlarge the emulator window itself.
-- The overlay draws the **full composite** (see "Compositing"): source A's picture also arrives via capture, with the usual latency of 1–2 frames. No separate rendering that leaves source A native is provided.
-- Following a move or resize can lag by a frame, which may briefly show at the edges. On Wayland this mode is largely unavailable: the compositor restricts reading other windows' positions, placing windows at absolute positions, and always-on-top behavior. Use the independent mode on Wayland.
+- **Linux**：XEiJ（Human68k 3.02）をソースAにし、黒背景を透かして後ろのテスト映像が見える合成を動画で確認。ゲストへのキー入力もオーバーレイ越しに届きました。
+- **Windows**：実機 Windows 10＋Visual Studio 2022 ビルドで、テスト窓同士のオーバーレイ合成と、ソースAの移動への追従を確認。
+- **macOS**：実機 Mac mini（macOS 14）で、pix68k＋超連射68k（キー色＝黒）の合成を動画で確認。
+- 未確認：クリック透過・フォーカスの実地挙動、全画面・別 Space（macOS）、Retina 機での経路、実エミュレータ相手の Windows 版。
 
-**Independent output window.** The composite is shown in its own window, which can be placed anywhere, including on another monitor.
+## 仕様
 
-- "No keyboard focus" does not mean "no mouse": mouse input is a separate channel, so the output window can still be **closed, moved, resized, and maximized with the mouse**. It can also be operated through **global hotkeys** (registered with the OS, for example to toggle fullscreen or to quit) and through the tray / status-bar icon menu.
-- Note: while the emulator holds focus, the OS close shortcut (Alt+F4 on Windows, Cmd+Q on macOS) acts on the emulator, not on the output window. Quitting super-imposer is therefore done with the mouse, the global hotkey, or the tray icon.
-- Resizable, with a fullscreen mode that covers the monitor without changing the display mode. On macOS this is a borderless window covering the screen rather than a native fullscreen Space, which does not suit non-activating panels. On Wayland, fullscreen is requested from the compositor, and window positioning and always-on-top behavior are limited by the compositor.
+以下は version 1 の仕様です。現行プロトタイプとの差分は次の節にまとめています。
 
-### Platforms and capture backends
+### ソース
 
-The compositing, cropping, and settings code is shared C++ code. Only the window-capture backend differs per operating system:
+- ソースは A と B の2つ。各ソースは実行中のウィンドウの一覧から選ぶ。
+- 既定ではソースAが前面レイヤで、キー色が効くのも A。レイヤの前後（どちらを前にするか）は入れ替え可能。
+- ソースの窓が閉じられたら、最後に取り込んだフレームを保持し、出力側でソースが消えたことを示す。
 
-| Platform | Capture backend |
-|---|---|
-| Windows | Windows Graphics Capture |
-| macOS | ScreenCaptureKit (macOS 12.3 or later) |
-| Ubuntu (Wayland session) | ScreenCast portal + PipeWire |
-| Ubuntu (X11 session) | X11 window capture |
+### 切り取り
 
-### Architecture
+ウィンドウの取り込みにはタイトルバーや枠が含まれますし、窓の中の描画部分がクライアント領域と一致するとは限りません。XEiJ は窓の中にメニューバーを持ち、WebX68k はブラウザのページの中に余白付きで画面を表示します。このため切り取りは仕様の中心的な部分であり、3段階で行います。
 
-- Language: C++.
-- Window and OpenGL context: GLFW. Rendering uses the OpenGL fixed-function pipeline (compatibility profile; the legacy 2.1 profile on macOS), with two textured quads drawn in layer order.
-- Capture layer: an abstraction that returns the latest frame of a window as BGRA pixels. Per-OS native implementations are the goal; using GStreamer (with its `appsink` element handing frames to the application) is a candidate for the first prototype of this layer.
-- Settings: window selections, crop rectangles, key color, layer order, fit mode, and display mode are persisted and restored on launch.
+1. ウィンドウ全体を取り込む。
+2. ソースごとに切り取り範囲（左、上、幅、高さ）を、数値入力とプレビュー上のドラッグで調整する。
+3. 範囲をアプリ／ウィンドウタイトルごとに保存し、次回起動時に復元する。
 
-## Not in version 1
+範囲はクライアント領域の左上からのオフセット＋大きさとして保存するため、窓が移動しても追従します。ソース窓の大きさが変わった場合は、範囲の再確認を促します。
 
-- Recording to a video file
-- Streaming
-- Audio capture or mixing
-- Virtual camera output
-- Input forwarding from a display window to a source window (a "control mode")
+描画部分の自動検出は version 1 に**含みます**。プロファイル優先方式です。
 
-These are excluded from version 1 but should not be designed out; they may be added later.
+1. **エミュレータ別プロファイル（本命）**：プロセス名とウィンドウタイトルをキーにしたプロファイルが、そのエミュレータの既知のレイアウト（クライアント領域からの切り取り範囲と、期待するアスペクト比）を与える。レイアウトが固定されたネイティブアプリ（XM6 TypeG や、窓内メニューバーを持つ XEiJ など）はこの方式で扱う。
+2. **汎用検出（予備）**：プロファイルが合わない場合は、一様な縁を取り除き、期待するアスペクト比に合う最大の矩形を探す。画面がブラウザのページの中にあり、レイアウトがブラウザとズーム率で変わる WebX68k ではこちらが本命の経路になる。
+3. **手動微調整（常時利用可能）**：検出した範囲は上記の方法で調整でき、保存された手動結果が次回は検出より優先される。
 
-## Decisions and open questions
+### 合成
 
-- **Automatic detection:** decided — included in version 1, profile-first (see "Cropping").
-- **Display:** decided — two modes: an attached overlay over source A's picture area (primary) and an independent output window (the fallback for Wayland, exclusive fullscreen, and placing the composite separately, for example on another monitor). See "Display modes". Both modes draw the full composite only; a "key-hole" rendering that would draw source B only at source A's key color and leave source A native is not provided — hardware superimpose only ever places the external picture behind the computer's picture, and the full composite reproduces that with a single uniform latency.
-- **Input:** decided for version 1 — neither display mode takes keyboard focus, and the attached overlay is click-through, so input stays with the source window and no forwarding is needed. A control mode with input forwarding remains a later candidate; how far forwarding can go differs a lot per platform (macOS can post events to a specific process, Windows synthetic input goes to the focused window, and Wayland deliberately restricts injection into other windows). A virtual gamepad / virtual HID device is a further focus-independent candidate.
-- **License:** undecided while the repository is private (all rights reserved). The direction is to keep commercial use possible: the project's own license candidates for a public release are Apache License 2.0 or MIT, and copyleft dependencies are avoided so the choice stays open. (GLFW's zlib-style license is fine; GStreamer is LGPL and only a capture-prototype candidate, and the final capture backends are native.)
+- 出力のアスペクト比はソースAに従う。ソースBの合わせ方は3通り：**fit**（全体が見える）、**fill**（出力を埋め、はみ出しは切り取る）、**stretch**（引き伸ばす）。
+- キー色：前面レイヤでキー色に完全一致した画素が透明になる。許容範囲（色の距離）を設定できるようにしてもよい。
+- 実装メモ：キーは各フレームのアップロード時に CPU 側で適用する（キー色の画素はアルファ 0、それ以外は 255）。実際のブレンドは OpenGL の固定機能パイプライン（アルファテストとアルファブレンド）が行う。version 1 にシェーダは不要。
+- 拡大縮小のフィルタはニアレスト（画素がくっきり）とリニア（なめらか）を切り替え可能。エミュレータ側レイヤの整数倍拡大モードがあると望ましい。
+- フレームは「最新フレーム優先」で扱う：出力はディスプレイのリフレッシュレート（通常 60 Hz）で動き、ソースの更新レートが違っても常に各ソースの最新フレームを表示する。遅延の目標は2フレーム以内。
 
-## Roadmap
+### 表示モード
 
-1. This specification (English and Japanese READMEs).
-2. A single-platform prototype: capture, crop, color-key composite, attached overlay drawing the full composite.
-3. Capture backends for the remaining platforms.
-4. Refinements: settings persistence, integer scaling, the independent output window, and the later input option above (control mode).
+合成結果は2つのモードのどちらかで表示し、取り込みと合成のコアは共通です。どちらのモードでも、本体には**設定窓**（フォーカスを取る通常の窓。ソースやオプションを設定する）とトレイ／ステータスバーのアイコンがあり、アプリの管理はそちらで行います。どちらの表示モードもキーボードフォーカスを**取りません**。フォーカスは常にエミュレータ側に残るため、キーもゲームパッドもエミュレータを操作し、version 1 に入力の転送は不要です。フォーカスを失うと一時停止するエミュレータを避ける意味もあります。この振る舞いは GLFW だけでは得られないため、表示窓には OS ごとの小さなネイティブコードで調整を加えます（Windows は拡張ウィンドウスタイル、macOS は非アクティブ化パネル、X11 はウィンドウマネージャ向けヒント）。
+
+**貼り付きオーバーレイ（本命）**：枠のない表示専用の窓を、ソースAの描画部分（切り取り範囲、画面座標）にぴったり重ねます。利用者からは元の2つの窓のままに見え、置き場所・大きさ・閉じる操作を管理すべき第3の窓がありません。
+
+- このモードではオーバーレイはマウス入力も**透過**しなければならず、描画部分へのクリックは下のエミュレータに届きます。描画部分の外（メニューバーなど）は今までどおり直接使えます。
+- オーバーレイはソースAに追従します：移動とリサイズを追い、A が最小化されたり他の窓に完全に覆われたら隠れ、戻れば再表示します。最大化や全画面化はエミュレータ側で行い、A が画面いっぱい（ボーダーレス全画面）になればオーバーレイも一緒に画面を覆います。別の窓を上に置けない排他全画面や、macOS のネイティブ全画面 Space ではオーバーレイが受け付けられないことがあり、その場合は独立モードが受け皿です。
+- このモードの出力サイズはソースAの描画サイズそのものです。大きく見たければエミュレータの窓を大きくしてください。
+- オーバーレイが描くのは**全面合成**のみです（「合成」を参照）。ソースAの絵も取り込み経由で届くため、通常1〜2フレームの遅延があります。ソースAをネイティブ表示のままにする描き分けは提供しません。
+- 移動やリサイズへの追従が1フレーム遅れると、縁に一瞬のずれが見えることがあります。Wayland ではこのモードは基本的に使えません：コンポジタが、他の窓の位置の取得・絶対座標への配置・最前面の保持を制限するためです。Wayland では独立モードを使ってください。
+
+**独立出力ウィンドウ**：合成結果を独自の窓に表示し、別のモニタを含め、どこにでも置けます。
+
+- 「キーボードフォーカスを取らない」は「マウスが使えない」ではありません。マウス入力は別の経路なので、出力窓はマウスで**閉じる・移動・リサイズ・最大化**ができます。**グローバルホットキー**（OS に登録し、全画面化の切り替えや終了など）と、トレイ／ステータスバーのアイコンメニューからも操作できます。
+- 注意：エミュレータがフォーカスを持っている間、OS の終了ショートカット（Windows の Alt+F4、macOS の Cmd+Q）はエミュレータに効き、出力窓には効きません。super-imposer の終了はマウス、グローバルホットキー、トレイアイコンのいずれかで行います。
+- リサイズ可能で、表示モードを変えずにモニタを覆う全画面モードを持ちます。macOS ではネイティブ全画面 Space ではなく画面を覆うボーダーレス窓にします（非アクティブ化パネルには Space が合いません）。Wayland では全画面化はコンポジタに依頼し、窓の配置と最前面の保持はコンポジタの制限を受けます。
+
+### プラットフォームと取り込みバックエンド
+
+合成・切り取り・設定のコードは C++ の共通コードで、OS ごとに違うのはウィンドウ取り込みのバックエンドだけです。
+
+| プラットフォーム | 仕様（製品版） | 現行プロトタイプ |
+|---|---|---|
+| Windows | Windows Graphics Capture | PrintWindow＋GetDIBits |
+| macOS | ScreenCaptureKit（macOS 12.3 以降） | CGWindowListCreateImage（macOS 14 で非推奨の API） |
+| Ubuntu（Wayland セッション） | ScreenCast ポータル＋PipeWire | 未実装 |
+| Ubuntu（X11 セッション） | X11 のウィンドウ取り込み | XComposite＋XGetImage |
+
+### 構成
+
+- 言語：C++。
+- ウィンドウと OpenGL コンテキスト：GLFW。描画は OpenGL の固定機能パイプライン（互換プロファイル。macOS ではレガシー 2.1）で、テクスチャ付きの四角形をレイヤ順に2枚描く。
+- 取り込み層：窓の最新フレームを BGRA 画素として返す抽象化。OS ごとのネイティブ実装が目標で、GStreamer（`appsink` 要素でフレームをアプリに渡す）はこの層の試作候補。
+- 設定：窓の選択、切り取り範囲、キー色、レイヤ順、合わせ方、表示モードを保存し、起動時に復元する。
+
+## プロトタイプの範囲
+
+現行の最小プロトタイプが実装しているのは、取り込み、数値指定による切り取り、キー色合成（完全一致のみ）、貼り付きオーバーレイと独立出力ウィンドウ、ソースAの移動への追従までです。次は未実装です。
+
+- 描画部分の自動検出（プロファイル方式を含む）
+- 設定の保存・復元と設定窓／トレイ
+- レイヤ順の入れ替え、fit／fill の切り替え、フィルタ切り替え
+- 製品版の取り込みバックエンド（Windows Graphics Capture、ScreenCaptureKit、Wayland のポータル）
+- Wayland 対応
+
+## version 1 に入れないもの
+
+- 動画ファイルへの録画
+- 配信
+- 音声の取り込みやミキシング
+- 仮想カメラ出力
+- 表示窓からソース窓への入力転送（「コントロールモード」）
+
+これらは version 1 からは外しますが、設計上排除はしません。後から追加できる余地を残します。
+
+## 決定事項と未決定事項
+
+- **自動検出**：決定済み。version 1 に含み、プロファイル優先方式（「切り取り」参照）。
+- **表示**：決定済み。2モード構成：ソースAの描画部分に貼り付くオーバーレイ（本命）と、独立出力ウィンドウ（Wayland・排他全画面・別モニタ配置などの受け皿）。どちらも全面合成のみを描きます。ソースAのキー色の位置だけソースBを描き、A をネイティブ表示のままにする「キー穴」方式は提供しません。実機のスーパーインポーズは外部映像が後ろに来る一方向のみであり、全面合成なら遅延が一様な形で再現できるためです。
+- **入力**：version 1 は決定済み。どちらの表示モードもキーボードフォーカスを取らず、貼り付きオーバーレイはクリック透過にするため、入力はソース窓に残り、転送は不要です。入力転送付きのコントロールモードは将来候補のままです。転送の届く範囲はプラットフォームで大きく異なります（macOS は特定プロセスへイベントを送れる、Windows の合成入力はフォーカス先の窓に行く、Wayland は他窓への注入を意図的に制限している）。仮想ゲームパッド／仮想 HID デバイスは、フォーカスに依存しない、さらに先の候補です。
+- **ライセンス**：リポジトリが Private の間は未決定（全権利留保）。方針は商用利用の可能性を残すことで、公開時の本プロジェクト側ライセンスの候補は Apache License 2.0 または MIT、選択肢を狭めるコピーレフト依存は避けます（GLFW の zlib 形式ライセンスは問題なし。GStreamer は LGPL で、取り込み試作の候補にとどめ、最終的な取り込みはネイティブ実装とします）。
+
+## ロードマップ
+
+1. ~~仕様書（日英 README）~~ ― 完了
+2. ~~単一プラットフォームのプロトタイプ：取り込み、切り取り、キー色合成、全面合成の貼り付きオーバーレイ~~ ― Linux で完了し、Windows／macOS へ展開、3プラットフォームとも実機確認と CI ビルドまで完了
+3. 製品版の取り込みバックエンドへの置き換え（Windows Graphics Capture、ScreenCaptureKit、Wayland のポータル）
+4. 仕上げ：設定の保存、整数倍拡大、自動検出と設定窓、そして先の入力の選択肢（コントロールモード）
