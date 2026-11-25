@@ -40,6 +40,21 @@ jobs:
             mac/super-imposer-mac
             mac/test_source_mac
 
+  macos-intel:
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install GLFW
+        run: brew install glfw
+      - name: Build
+        run: make -C mac
+      - uses: actions/upload-artifact@v4
+        with:
+          name: super-imposer-macos-intel
+          path: |
+            mac/super-imposer-mac
+            mac/test_source_mac
+
   linux:
     runs-on: ubuntu-latest
     steps:
