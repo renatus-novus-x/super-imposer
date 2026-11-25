@@ -1,0 +1,475 @@
+// gui.cpp -- the settings window implementation (see gui.h).
+//
+// One borderless ImGui window fills the GLFW window. The layout is:
+//   [menu bar: Language]
+//   "Select the windows..."            [Refresh]
+//   source A list / source B list      (window titles, click to pick)
+//   > Advanced                          (collapsed by default:
+//      crop A / crop B / key color /    crop, key color, display
+//      display / capture / args line)   and capture settings)
+//   [Start compositing]
+//   status line
+// While compositing, the window shows a compact panel instead
+// (compositing state, the two titles, a stop button).
+//
+// All visible text comes from the string tables below (Japanese /
+// English); the Language menu switches the table at runtime. The
+// initial language follows the OS display language.
+#include "gui.h"
+
+#include <cctype>
+#include <cfloat>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+
+#include "fonts/mplus1p_font.h"
+#include "imgui.h"
+#include "imgui_impl_glfw.h"
+#ifdef __APPLE__
+#include "imgui_impl_opengl2.h"
+#else
+#include "imgui_impl_opengl3.h"
+#endif
+
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#elif defined(__APPLE__)
+#include <CoreFoundation/CoreFoundation.h>
+#endif
+
+namespace {
+
+// ----------------------------------------------------------------
+// String tables. The order must match GuiStrId in gui.h.
+const char* const kStrJa[GUI_STR_COUNT] = {
+    "合成する窓を選んでください",
+    "更新",
+    "ソースA（前面・エミュレータ）",
+    "ソースB（背面・映像など）",
+    "窓が見つかりません。対象のアプリを起動してから「更新」を押してください。",
+    "画面収録の許可がないため、他のアプリの窓が表示されません。システム設定 → "
+    "プライバシーとセキュリティ → 画面収録 で super-imposer "
+    "を許可してから、「更新」を押してください。",
+    "詳細設定",
+    "切り取り（A）",
+    "切り取り（B）",
+    "w / h の 0 は「端まで」です。",
+    "抜き色",
+    "黒",
+    "マゼンタ",
+    "6桁の16進数で入力してください",
+    "表示",
+    "貼り付きオーバーレイ",
+    "独立ウィンドウ",
+    "取り込み",
+    "自動",
+    "Graphics Capture",
+    "PrintWindow",
+    "合成を開始",
+    "停止",
+    "合成中",
+    "（閉じられたため、A のみ表示しています）",
+    "ソースA の窓を閉じると、アプリケーションも終了します。",
+    "言語",
+    "相当する引数: ",
+    "選択していた窓が閉じられました。一覧から選び直してください。",
+    "抜き色が正しくありません。",
+    "選択した窓を開けませんでした。",
+    "選択した窓の取り込みを開始できませんでした。",
+    "出力窓を作れませんでした。",
+    "合成中です。",
+    "停止しました。",
+    "出力窓が閉じられたため停止しました。",
+};
+
+const char* const kStrEn[GUI_STR_COUNT] = {
+    "Select the windows to composite",
+    "Refresh",
+    "Source A (front, emulator)",
+    "Source B (back, video, etc.)",
+    "No windows found. Start the target apps, then press Refresh.",
+    "Other apps' windows are hidden because Screen Recording "
+    "permission is not granted. Allow super-imposer under System "
+    "Settings > Privacy & Security > Screen Recording, then press "
+    "Refresh.",
+    "Advanced",
+    "Crop (A)",
+    "Crop (B)",
+    "A w / h of 0 means \"to the edge\".",
+    "Key color",
+    "Black",
+    "Magenta",
+    "Enter 6 hex digits",
+    "Display",
+    "Attached overlay",
+    "Independent window",
+    "Capture",
+    "Auto",
+    "Graphics Capture",
+    "PrintWindow",
+    "Start compositing",
+    "Stop",
+    "Compositing",
+    "(closed; showing A only)",
+    "Closing source A's window quits the application.",
+    "Language",
+    "Equivalent arguments: ",
+    "A selected window was closed. Please pick again from the list.",
+    "The key color is invalid.",
+    "Could not open the selected window.",
+    "Could not start capturing the selected window.",
+    "Could not create the output window.",
+    "Compositing.",
+    "Stopped.",
+    "Stopped because the output window was closed.",
+};
+
+// The table of the language currently being drawn; set at the top of
+// every frame from GuiState::lang.
+const char* const* g_str = kStrJa;
+
+const char* S(GuiStrId id) { return g_str[id]; }
+
+// 0 = Japanese, 1 = English, from the OS display language.
+int detectOsLanguage() {
+#ifdef _WIN32
+    LANGID id = GetUserDefaultUILanguage();
+    return PRIMARYLANGID(id) == LANG_JAPANESE ? 0 : 1;
+#elif defined(__APPLE__)
+    int result = 1;
+    CFArrayRef langs = CFLocaleCopyPreferredLanguages();
+    if (langs) {
+        if (CFArrayGetCount(langs) > 0) {
+            CFStringRef first =
+                static_cast<CFStringRef>(CFArrayGetValueAtIndex(langs, 0));
+            char buf[16] = {};
+            if (CFStringGetCString(first, buf, sizeof(buf),
+                                   kCFStringEncodingUTF8))
+                result = std::strncmp(buf, "ja", 2) == 0 ? 0 : 1;
+        }
+        CFRelease(langs);
+    }
+    return result;
+#else
+    const char* loc = std::getenv("LC_ALL");
+    if (!loc || !*loc)
+        loc = std::getenv("LC_MESSAGES");
+    if (!loc || !*loc)
+        loc = std::getenv("LANG");
+    return (loc && std::strncmp(loc, "ja", 2) == 0) ? 0 : 1;
+#endif
+}
+
+// Window titles with control characters would break the list layout
+// (and could smuggle in ImGui id separators); flatten them to spaces.
+std::string sanitizeTitle(const std::string& t) {
+    std::string out = t;
+    for (char& c : out) {
+        unsigned char u = static_cast<unsigned char>(c);
+        if (u < 0x20 || u == 0x7f)
+            c = ' ';
+    }
+    return out;
+}
+
+std::string titleOf(const GuiState& st, uint64_t id) {
+    for (const auto& w : st.windows)
+        if (w.id == id)
+            return w.title;
+    return "";
+}
+
+// One window list (source A or B). `self` is the selection variable
+// of this list, `other` the selection of the other list: the other
+// list's window cannot be picked here.
+void windowList(GuiState& st, const char* label, const char* idStr,
+                uint64_t& self, uint64_t other, float rows) {
+    ImGui::TextUnformatted(label);
+    ImGui::PushID(idStr);
+    float h = ImGui::GetTextLineHeightWithSpacing() * rows + 8.0f;
+    if (ImGui::BeginListBox("##list", ImVec2(-FLT_MIN, h))) {
+        for (const auto& w : st.windows) {
+            std::string item = w.title + "##" + std::to_string(w.id);
+            bool disabled = (w.id == other);
+            ImGui::BeginDisabled(disabled);
+            if (ImGui::Selectable(item.c_str(), w.id == self))
+                self = w.id;
+            ImGui::EndDisabled();
+        }
+        ImGui::EndListBox();
+    }
+    ImGui::PopID();
+}
+
+void cropRow(const char* label, const char* idStr, int v[4]) {
+    ImGui::PushID(idStr);
+    ImGui::TextUnformatted(label);
+    ImGui::SameLine(150.0f);
+    const char* names[4] = {"x", "y", "w", "h"};
+    for (int i = 0; i < 4; i++) {
+        if (i > 0)
+            ImGui::SameLine();
+        ImGui::TextUnformatted(names[i]);
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(64.0f);
+        ImGui::PushID(i);
+        ImGui::InputInt("##v", &v[i], 0, 0);  // letter shown to the left
+        ImGui::PopID();
+    }
+    ImGui::PopID();
+}
+
+void refreshList(GuiState& st, const GuiCallbacks& cb) {
+    st.windows = cb.enumerate();
+    for (auto& w : st.windows)
+        w.title = sanitizeTitle(w.title);
+    st.lastRefresh = ImGui::GetTime();
+    auto alive = [&](uint64_t id) {
+        if (id == 0)
+            return true;
+        for (const auto& w : st.windows)
+            if (w.id == id)
+                return true;
+        return false;
+    };
+    if (!alive(st.idA) || !alive(st.idB)) {
+        st.idA = alive(st.idA) ? st.idA : 0;
+        st.idB = alive(st.idB) ? st.idB : 0;
+        if (!st.compositing)
+            st.statusId = STR_STATUS_LOST;
+    }
+}
+
+}  // namespace
+
+bool guiParseKey(const GuiState& st, uint8_t& r, uint8_t& g, uint8_t& b) {
+    std::string s = st.keyHex;
+    if (s.size() != 6)
+        return false;
+    for (char c : s)
+        if (!std::isxdigit(static_cast<unsigned char>(c)))
+            return false;
+    unsigned v = std::strtoul(s.c_str(), nullptr, 16);
+    r = static_cast<uint8_t>(v >> 16);
+    g = static_cast<uint8_t>(v >> 8);
+    b = static_cast<uint8_t>(v);
+    return true;
+}
+
+bool guiInit(GLFWwindow* win) {
+    IMGUI_CHECKVERSION();
+    ImGui::CreateContext();
+    ImGuiIO& io = ImGui::GetIO();
+    io.IniFilename = nullptr;  // fixed layout; do not litter imgui.ini
+    io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
+    ImGui::StyleColorsDark();
+
+    // Japanese font: the bundled M PLUS 1p (shared/fonts, SIL Open
+    // Font License) is embedded in the binary, so it is always
+    // available wherever the executable is run from. The atlas is
+    // built for the whole Basic Multilingual Plane: ImGui's
+    // Japanese ranges cover only the Joyo/Jinmeiyo kanji, so window
+    // titles containing other kanji, arrows, or enclosed characters
+    // would render as '?' with a ranged atlas. (Passing nullptr as
+    // the glyph ranges would select ImGui's default ranges -- basic
+    // Latin -- not the full set.)
+    static const ImWchar kFullRanges[] = {0x0020, 0xFFFD, 0};
+    io.Fonts->TexDesiredWidth = 4096;
+    ImFontConfig cfg;
+    cfg.FontDataOwnedByAtlas = false;  // static array; do not free
+    cfg.OversampleH = 2;
+    cfg.OversampleV = 1;
+    ImFont* font = io.Fonts->AddFontFromMemoryTTF(
+        const_cast<unsigned char*>(MPLUS1P_FONT_DATA),
+        static_cast<int>(MPLUS1P_FONT_SIZE), 20.0f, &cfg, kFullRanges);
+    if (!font) {
+        io.Fonts->AddFontDefault();
+        std::fprintf(stderr,
+                     "super-imposer: embedded font failed to load; "
+                     "falling back to the default font\n");
+    }
+
+    ImGui_ImplGlfw_InitForOpenGL(win, true);
+#ifdef __APPLE__
+    ImGui_ImplOpenGL2_Init();
+#else
+    ImGui_ImplOpenGL3_Init("#version 130");
+#endif
+    return true;
+}
+
+void guiShutdown() {
+#ifdef __APPLE__
+    ImGui_ImplOpenGL2_Shutdown();
+#else
+    ImGui_ImplOpenGL3_Shutdown();
+#endif
+    ImGui_ImplGlfw_Shutdown();
+    ImGui::DestroyContext();
+}
+
+void guiDrawFrame(GLFWwindow* win, GuiState& st, const GuiCallbacks& cb) {
+    if (st.lang < 0)
+        st.lang = detectOsLanguage();
+    g_str = st.lang == 1 ? kStrEn : kStrJa;
+
+#ifdef __APPLE__
+    ImGui_ImplOpenGL2_NewFrame();
+#else
+    ImGui_ImplOpenGL3_NewFrame();
+#endif
+    ImGui_ImplGlfw_NewFrame();
+    ImGui::NewFrame();
+
+    int fbw = 0, fbh = 0;
+    glfwGetFramebufferSize(win, &fbw, &fbh);
+    glViewport(0, 0, fbw, fbh);
+    glClearColor(0.10f, 0.10f, 0.12f, 1.0f);
+    glClear(GL_COLOR_BUFFER_BIT);
+
+    ImGui::SetNextWindowPos(ImVec2(0, 0));
+    ImGui::SetNextWindowSize(ImGui::GetIO().DisplaySize);
+    ImGui::Begin("settings", nullptr,
+                 ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
+                     ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse |
+                     ImGuiWindowFlags_MenuBar);
+
+    if (ImGui::BeginMenuBar()) {
+        if (ImGui::BeginMenu(S(STR_MENU_LANGUAGE))) {
+            if (ImGui::MenuItem("日本語", nullptr, st.lang == 0))
+                st.lang = 0;
+            if (ImGui::MenuItem("English", nullptr, st.lang == 1))
+                st.lang = 1;
+            ImGui::EndMenu();
+        }
+        ImGui::EndMenuBar();
+    }
+
+    if (st.compositing) {
+        // ------- compact panel while compositing -------
+        ImGui::TextUnformatted(S(STR_COMPOSITING));
+        ImGui::Separator();
+        ImGui::Text("A: %s", titleOf(st, st.idA).c_str());
+        if (st.bGone) {
+            ImGui::Text("B: %s", S(STR_B_GONE));
+        } else {
+            ImGui::Text("B: %s", titleOf(st, st.idB).c_str());
+        }
+        ImGui::Spacing();
+        if (ImGui::Button(S(STR_STOP), ImVec2(160, 36)))
+            cb.onStop();
+        ImGui::Spacing();
+        ImGui::TextWrapped("%s", S(STR_A_CLOSE_NOTE));
+    } else {
+        // ------- selection screen -------
+        if (ImGui::GetTime() - st.lastRefresh > 2.0)
+            refreshList(st, cb);
+
+        ImGui::TextUnformatted(S(STR_SELECT_WINDOWS));
+        ImGui::SameLine(ImGui::GetContentRegionAvail().x - 70.0f +
+                        ImGui::GetCursorPosX());
+        if (ImGui::Button(S(STR_REFRESH), ImVec2(70, 0)))
+            refreshList(st, cb);
+
+        windowList(st, S(STR_SOURCE_A), "listA", st.idA, st.idB, 5.0f);
+        windowList(st, S(STR_SOURCE_B), "listB", st.idB, st.idA, 4.0f);
+        if (st.windows.empty()) {
+            ImGui::TextWrapped(
+                "%s", S(static_cast<GuiStrId>(
+                          st.emptyNoteId >= 0 ? st.emptyNoteId
+                                              : STR_EMPTY_DEFAULT)));
+        }
+
+        uint8_t kr, kg, kb;
+        bool keyOk = guiParseKey(st, kr, kg, kb);
+
+        // ------- settings that are normally left at the defaults --
+        if (ImGui::CollapsingHeader(S(STR_ADVANCED))) {
+            cropRow(S(STR_CROP_A), "cropA", st.cropA);
+            cropRow(S(STR_CROP_B), "cropB", st.cropB);
+            ImGui::TextDisabled("%s", S(STR_CROP_HINT));
+
+            ImGui::TextUnformatted(S(STR_KEY_COLOR));
+            ImGui::SameLine(150.0f);
+            ImVec4 swatch(keyOk ? kr / 255.0f : 0.0f,
+                          keyOk ? kg / 255.0f : 0.0f,
+                          keyOk ? kb / 255.0f : 0.0f, 1.0f);
+            ImGui::ColorButton("##swatch", swatch,
+                               ImGuiColorEditFlags_NoPicker |
+                                   ImGuiColorEditFlags_NoTooltip,
+                               ImVec2(20, 20));
+            ImGui::SameLine();
+            ImGui::SetNextItemWidth(90.0f);
+            ImGui::InputText("##key", st.keyHex, sizeof(st.keyHex));
+            ImGui::SameLine();
+            if (ImGui::Button(S(STR_KEY_BLACK)))
+                std::strncpy(st.keyHex, "000000", sizeof(st.keyHex));
+            ImGui::SameLine();
+            if (ImGui::Button(S(STR_KEY_MAGENTA)))
+                std::strncpy(st.keyHex, "FF00FF", sizeof(st.keyHex));
+            if (!keyOk) {
+                ImGui::SameLine();
+                ImGui::TextColored(ImVec4(1.0f, 0.4f, 0.4f, 1.0f), "%s",
+                                   S(STR_KEY_INVALID));
+            }
+
+            ImGui::TextUnformatted(S(STR_DISPLAY));
+            ImGui::SameLine(150.0f);
+            ImGui::RadioButton(S(STR_OVERLAY), &st.displayMode, 0);
+            ImGui::SameLine();
+            ImGui::RadioButton(S(STR_WINDOW_MODE), &st.displayMode, 1);
+
+            if (st.showCaptureMode) {
+                ImGui::TextUnformatted(S(STR_CAPTURE));
+                ImGui::SameLine(150.0f);
+                ImGui::RadioButton(S(STR_CAPTURE_AUTO), &st.captureMode, 0);
+                ImGui::SameLine();
+                ImGui::RadioButton(S(STR_CAPTURE_WGC), &st.captureMode, 1);
+                ImGui::SameLine();
+                ImGui::RadioButton(S(STR_CAPTURE_PRINT), &st.captureMode, 2);
+            }
+
+            if (st.idA != 0 && st.idB != 0) {
+                char args[1024];
+                std::snprintf(
+                    args, sizeof(args),
+                    "%s--title-a \"%s\" --title-b \"%s\" "
+                    "--crop-a %d,%d,%d,%d --crop-b %d,%d,%d,%d "
+                    "--key %s%s%s",
+                    S(STR_ARGS_PREFIX), titleOf(st, st.idA).c_str(),
+                    titleOf(st, st.idB).c_str(), st.cropA[0], st.cropA[1],
+                    st.cropA[2], st.cropA[3], st.cropB[0], st.cropB[1],
+                    st.cropB[2], st.cropB[3], st.keyHex,
+                    st.displayMode == 1 ? " --window" : "",
+                    st.showCaptureMode && st.captureMode == 1
+                        ? " --capture wgc"
+                        : st.showCaptureMode && st.captureMode == 2
+                              ? " --capture print"
+                              : "");
+                ImGui::TextWrapped("%s", args);
+            }
+        }
+
+        bool canStart = st.idA != 0 && st.idB != 0 && keyOk;
+        ImGui::BeginDisabled(!canStart);
+        if (ImGui::Button(S(STR_START), ImVec2(-FLT_MIN, 40)))
+            cb.onStart();
+        ImGui::EndDisabled();
+
+        if (st.statusId >= 0)
+            ImGui::TextWrapped("%s",
+                               S(static_cast<GuiStrId>(st.statusId)));
+    }
+
+    ImGui::End();
+    ImGui::Render();
+#ifdef __APPLE__
+    ImGui_ImplOpenGL2_RenderDrawData(ImGui::GetDrawData());
+#else
+    ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+#endif
+}

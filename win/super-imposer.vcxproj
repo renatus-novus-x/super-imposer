@@ -38,8 +38,12 @@
   <ItemDefinitionGroup>
     <ClCompile>
       <LanguageStandard>stdcpp17</LanguageStandard>
+      <!-- Sources are UTF-8 (the GUI strings are Japanese); without
+           /utf-8 MSVC would read them in the system code page and
+           the string literals would break. -->
+      <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
       <!-- GLFW_DIR comes from Directory.Build.props (or /p:GLFW_DIR=...). -->
-      <AdditionalIncludeDirectories>$(GLFW_DIR)\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(GLFW_DIR)\include;..\shared;..\third_party\imgui;..\third_party\imgui\backends;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
@@ -74,10 +78,20 @@
     <ClCompile Include="src\main_win.cpp" />
     <ClCompile Include="src\capture_win32.cpp" />
     <ClCompile Include="src\capture_wgc.cpp" />
+    <!-- Settings GUI (shared with the other platforms) and the
+         vendored Dear ImGui it draws with. -->
+    <ClCompile Include="..\shared\gui.cpp" />
+    <ClCompile Include="..\third_party\imgui\imgui.cpp" />
+    <ClCompile Include="..\third_party\imgui\imgui_draw.cpp" />
+    <ClCompile Include="..\third_party\imgui\imgui_tables.cpp" />
+    <ClCompile Include="..\third_party\imgui\imgui_widgets.cpp" />
+    <ClCompile Include="..\third_party\imgui\backends\imgui_impl_glfw.cpp" />
+    <ClCompile Include="..\third_party\imgui\backends\imgui_impl_opengl3.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="src\capture_win32.h" />
     <ClInclude Include="src\capture_wgc.h" />
+    <ClInclude Include="..\shared\gui.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>

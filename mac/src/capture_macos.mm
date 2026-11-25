@@ -12,6 +12,62 @@
 #include <Foundation/Foundation.h>
 
 #include <cmath>
+#include <unistd.h>
+
+std::vector<WindowInfoMac> enumerateWindowsMac() {
+    std::vector<WindowInfoMac> out;
+    @autoreleasepool {
+        CFArrayRef list = CGWindowListCopyWindowInfo(
+            kCGWindowListOptionOnScreenOnly |
+                kCGWindowListExcludeDesktopElements,
+            kCGNullWindowID);
+        if (!list)
+            return out;
+        const pid_t own = getpid();
+        const CFIndex count = CFArrayGetCount(list);
+        for (CFIndex i = 0; i < count; ++i) {
+            CFDictionaryRef dict =
+                (CFDictionaryRef)CFArrayGetValueAtIndex(list, i);
+            // Only normal application windows (layer 0).
+            CFNumberRef layerRef =
+                (CFNumberRef)CFDictionaryGetValue(dict, kCGWindowLayer);
+            long long layer = 0;
+            if (layerRef)
+                CFNumberGetValue(layerRef, kCFNumberSInt64Type, &layer);
+            if (layer != 0)
+                continue;
+            // Not our own windows (settings / output).
+            CFNumberRef pidRef = (CFNumberRef)CFDictionaryGetValue(
+                dict, kCGWindowOwnerPID);
+            long long pid = 0;
+            if (pidRef)
+                CFNumberGetValue(pidRef, kCFNumberSInt64Type, &pid);
+            if (pid == own)
+                continue;
+            // Missing when the owner set no title, or when this
+            // process lacks the Screen Recording permission.
+            NSString* name =
+                (NSString*)CFDictionaryGetValue(dict, kCGWindowName);
+            if (!name || [name length] == 0)
+                continue;
+            CFNumberRef numRef =
+                (CFNumberRef)CFDictionaryGetValue(dict, kCGWindowNumber);
+            if (!numRef)
+                continue;
+            long long wid = 0;
+            CFNumberGetValue(numRef, kCFNumberSInt64Type, &wid);
+            out.push_back({(uint32_t)wid,
+                           std::string([name UTF8String])});
+        }
+        CFRelease(list);
+    }
+    return out;
+}
+
+bool MacCapture::openWindow(uint32_t id) {
+    windowID_ = id;
+    return windowID_ != 0 && alive();
+}
 
 bool MacCapture::findWindow(const char* titleSubstring) {
     windowID_ = 0;

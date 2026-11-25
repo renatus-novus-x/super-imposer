@@ -72,6 +72,20 @@ public:
         return true;
     }
 
+    // Bind to a specific window and start the capture session on it.
+    bool openWindow(HWND hwnd) override {
+        hwnd_ = hwnd;
+        if (!hwnd_)
+            return false;
+        try {
+            startSession();
+        } catch (const hresult_error&) {
+            hwnd_ = nullptr;
+            return false;
+        }
+        return true;
+    }
+
     bool grab(Frame& out, const Crop& crop,
               bool keyEnabled, uint8_t kr, uint8_t kg, uint8_t kb) override {
         if (!hwnd_ || !IsWindow(hwnd_) || !pool_)

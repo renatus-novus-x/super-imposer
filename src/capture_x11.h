@@ -15,6 +15,7 @@
 
 #include <X11/Xlib.h>
 #include <cstdint>
+#include <string>
 #include <vector>
 
 // One captured frame, already cropped and converted to RGBA.
@@ -33,11 +34,26 @@ struct Crop {
     int h = 0;
 };
 
+// One window found by enumerateWindowsX11(): its X window id and
+// its title (UTF-8 when _NET_WM_NAME is available).
+struct WindowInfoX11 {
+    Window id = 0;
+    std::string title;
+};
+
+// List all windows that have a non-empty title, walking the window
+// tree from the root window. Used by the GUI mode to let the user
+// pick sources by title instead of typing a substring.
+std::vector<WindowInfoX11> enumerateWindowsX11(Display* dpy);
+
 class X11Capture {
 public:
     bool openDisplay();
     // Search all windows for one whose title contains `titleSubstring`.
     bool findWindow(const char* titleSubstring);
+    // Bind to a specific window (one returned by
+    // enumerateWindowsX11) instead of searching by title.
+    bool openWindow(Window w);
     // Capture the window and fill `out` (cropped, RGBA).
     // If keyEnabled, pixels equal to (kr, kg, kb) become transparent.
     bool grab(Frame& out, const Crop& crop,

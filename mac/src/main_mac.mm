@@ -44,6 +44,7 @@
 #include <cstring>
 
 #include "capture_macos.h"
+#include "gui.h"
 
 namespace {
 
@@ -141,8 +142,211 @@ void makePassiveOverlay(GLFWwindow* win) {
 
 }  // namespace
 
+// GUI mode: started without arguments. The settings window (shared
+// gui.cpp, Dear ImGui) lists the open windows; the user picks the
+// two sources, adjusts crop and key color, and starts compositing.
+// The settings window stays open while compositing and can stop it.
+// Source A closing still ends the whole application, as in CLI mode.
+// Runs inside the caller's autorelease pool.
+int runGuiMode() {
+    // --- Screen Recording permission ----------------------------
+    bool havePermission = CGPreflightScreenCaptureAccess();
+    if (!havePermission) {
+        std::fprintf(stderr,
+                     "super-imposer: Screen Recording permission "
+                     "not granted; requesting...\n");
+        CGRequestScreenCaptureAccess();
+    }
+
+    MacCapture capA, capB;
+
+    if (!glfwInit()) {
+        std::fprintf(stderr, "glfwInit failed\n");
+        return 1;
+    }
+    // No OpenGL version / profile hints, as in CLI mode: the legacy
+    // 2.1 context is what both the fixed-function composite and the
+    // OpenGL2 ImGui backend are written against.
+    GLFWwindow* gui = glfwCreateWindow(760, 700, "super-imposer",
+                                       nullptr, nullptr);
+    if (!gui) {
+        std::fprintf(stderr, "glfwCreateWindow failed\n");
+        glfwTerminate();
+        return 1;
+    }
+    glfwMakeContextCurrent(gui);
+    glfwSwapInterval(1);
+    guiInit(gui);
+
+    GuiState st;
+    if (!havePermission)
+        st.emptyNoteId = STR_EMPTY_MAC;
+    // Compositing state, created by the start action.
+    GLFWwindow* out = nullptr;
+    GLuint texA = 0, texB = 0;
+    int texAW = 0, texAH = 0, texBW = 0, texBH = 0;
+    Frame frameA, frameB;
+    int placedX = -1, placedY = -1, placedW = -1, placedH = -1;
+    Crop cropA{0, 0, 0, 0}, cropB{0, 0, 0, 0};
+    uint8_t keyR = 0, keyG = 0, keyB = 0;
+    bool overlay = true;
+    bool overlayShown = true;
+
+    auto stopComposite = [&]() {
+        if (out) {
+            glfwMakeContextCurrent(out);
+            if (texA) glDeleteTextures(1, &texA);
+            if (texB) glDeleteTextures(1, &texB);
+            texA = texB = 0;
+            texAW = texAH = texBW = texBH = 0;
+            glfwDestroyWindow(out);
+            out = nullptr;
+            glfwMakeContextCurrent(gui);
+        }
+        st.compositing = false;
+        st.bGone = false;
+    };
+
+    GuiCallbacks cb;
+    cb.enumerate = [&]() {
+        std::vector<GuiWindowInfo> list;
+        for (const auto& w : enumerateWindowsMac())
+            list.push_back({w.id, w.title});
+        return list;
+    };
+    cb.onStart = [&]() {
+        if (!guiParseKey(st, keyR, keyG, keyB)) {
+            st.statusId = STR_STATUS_KEY_INVALID;
+            return;
+        }
+        if (!capA.openWindow(static_cast<uint32_t>(st.idA)) ||
+            !capB.openWindow(static_cast<uint32_t>(st.idB))) {
+            st.statusId = STR_STATUS_OPEN_FAILED;
+            return;
+        }
+        cropA = Crop{st.cropA[0], st.cropA[1], st.cropA[2], st.cropA[3]};
+        cropB = Crop{st.cropB[0], st.cropB[1], st.cropB[2], st.cropB[3]};
+        overlay = st.displayMode == 0;
+        glfwWindowHint(GLFW_FOCUSED, GLFW_FALSE);  // do not steal focus
+        glfwWindowHint(GLFW_DECORATED, overlay ? GLFW_FALSE : GLFW_TRUE);
+        glfwWindowHint(GLFW_FLOATING, overlay ? GLFW_TRUE : GLFW_FALSE);
+        out = glfwCreateWindow(640, 452, "super-imposer (prototype)",
+                               nullptr, nullptr);
+        if (!out) {
+            st.statusId = STR_STATUS_OUTPUT_FAILED;
+            return;
+        }
+        glfwMakeContextCurrent(out);
+        glfwSwapInterval(1);
+        if (overlay)
+            makePassiveOverlay(out);
+        glEnable(GL_TEXTURE_2D);
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        glEnable(GL_ALPHA_TEST);
+        glAlphaFunc(GL_GREATER, 0.5f);
+        glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+        glGenTextures(1, &texA);
+        glGenTextures(1, &texB);
+        texAW = texAH = texBW = texBH = 0;
+        glBindTexture(GL_TEXTURE_2D, texA);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        glBindTexture(GL_TEXTURE_2D, texB);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        placedX = placedY = placedW = placedH = -1;
+        overlayShown = true;
+        st.bGone = false;
+        st.compositing = true;
+        st.statusId = STR_STATUS_COMPOSITING;
+        glfwMakeContextCurrent(gui);
+    };
+    cb.onStop = [&]() {
+        stopComposite();
+        st.statusId = STR_STATUS_STOPPED;
+    };
+
+    while (!glfwWindowShouldClose(gui)) {
+        glfwPollEvents();
+        if (st.compositing && out) {
+            if (glfwWindowShouldClose(out)) {
+                stopComposite();
+                st.statusId = STR_STATUS_OUTPUT_CLOSED;
+            } else {
+                if (!capA.alive()) {
+                    std::fprintf(stderr,
+                                 "source A window closed; exiting\n");
+                    break;
+                }
+                if (!st.bGone && !capB.alive()) {
+                    st.bGone = true;
+                    std::fprintf(stderr,
+                                 "source B window closed; showing A only\n");
+                }
+                glfwMakeContextCurrent(out);
+                bool haveA = capA.grab(frameA, cropA, true, keyR, keyG, keyB);
+                bool haveB =
+                    !st.bGone && capB.grab(frameB, cropB, false, 0, 0, 0);
+                if (haveA) uploadTexture(texA, frameA, texAW, texAH);
+                if (haveB) uploadTexture(texB, frameB, texBW, texBH);
+                if (overlay) {
+                    // Same follow logic as CLI mode (points).
+                    int wx = 0, wy = 0, ww = 0, wh = 0;
+                    if (capA.geometry(wx, wy, ww, wh)) {
+                        if (!overlayShown) {
+                            glfwShowWindow(out);
+                            overlayShown = true;
+                        }
+                        int px = wx + cropA.x, py = wy + cropA.y;
+                        int pw = cropA.w <= 0 ? ww - cropA.x : cropA.w;
+                        int ph = cropA.h <= 0 ? wh - cropA.y : cropA.h;
+                        if (pw < 1) pw = 1;
+                        if (ph < 1) ph = 1;
+                        if (px != placedX || py != placedY) {
+                            glfwSetWindowPos(out, px, py);
+                            placedX = px;
+                            placedY = py;
+                        }
+                        if (pw != placedW || ph != placedH) {
+                            glfwSetWindowSize(out, pw, ph);
+                            placedW = pw;
+                            placedH = ph;
+                        }
+                    } else if (overlayShown) {
+                        glfwHideWindow(out);
+                        overlayShown = false;
+                    }
+                }
+                int viewW = 0, viewH = 0;
+                glfwGetFramebufferSize(out, &viewW, &viewH);
+                glViewport(0, 0, viewW, viewH);
+                glClear(GL_COLOR_BUFFER_BIT);
+                if (!st.bGone && texBW > 0)
+                    drawQuad(texB, texBW, texBH, viewW, viewH, true);
+                if (texAW > 0)
+                    drawQuad(texA, texAW, texAH, viewW, viewH, false);
+                glfwSwapBuffers(out);
+                glfwMakeContextCurrent(gui);
+            }
+        }
+        guiDrawFrame(gui, st, cb);
+        glfwSwapBuffers(gui);
+    }
+
+    if (st.compositing)
+        stopComposite();
+    guiShutdown();
+    glfwDestroyWindow(gui);
+    glfwTerminate();
+    return 0;
+}
+
 int main(int argc, char** argv) {
     @autoreleasepool {
+        // selects the classic command-line behavior below.
+        if (argc == 1)
+            return runGuiMode();
         bool overlayMode = true;
         for (int i = 1; i < argc; ++i) {
             if (std::strcmp(argv[i], "--window") == 0) {
@@ -238,6 +442,7 @@ int main(int argc, char** argv) {
 
         Frame frameA, frameB;
         int placedX = -1, placedY = -1, placedW = -1, placedH = -1;
+        bool bGone = false;  // source B closed: draw source A alone
         bool overlayShown = true;
 
         // --- Main loop: "latest frame wins" -------------------------
@@ -250,10 +455,17 @@ int main(int argc, char** argv) {
                 std::fprintf(stderr, "source A window closed; exiting\n");
                 break;
             }
+            // Source B is the back layer: when it is closed,
+            // showing source A alone is the natural composite.
+            if (!bGone && !capB.alive()) {
+                bGone = true;
+                std::fprintf(stderr,
+                             "source B window closed; showing A only\n");
+            }
             // Capture the newest frame of each source.
             bool haveA = capA.grab(frameA, g_cropA, true,
                                    g_keyR, g_keyG, g_keyB);
-            bool haveB = capB.grab(frameB, g_cropB, false, 0, 0, 0);
+            bool haveB = !bGone && capB.grab(frameB, g_cropB, false, 0, 0, 0);
             if (haveA) uploadTexture(texA, frameA, texAW, texAH);
             if (haveB) uploadTexture(texB, frameB, texBW, texBH);
             static bool debugged = false;
@@ -311,7 +523,7 @@ int main(int argc, char** argv) {
             glfwGetFramebufferSize(win, &viewW, &viewH);
             glViewport(0, 0, viewW, viewH);
             glClear(GL_COLOR_BUFFER_BIT);
-            if (texBW > 0)  // back layer first
+            if (!bGone && texBW > 0)  // back layer first
                 drawQuad(texB, texBW, texBH, viewW, viewH, true);
             if (texAW > 0)  // front layer (keyed) on top
                 drawQuad(texA, texAW, texAH, viewW, viewH, false);

@@ -32,8 +32,21 @@ FRAMEWORKS = -framework Cocoa -framework CoreGraphics \
 
 all: super-imposer-mac test_source_mac
 
-super-imposer-mac: src/main_mac.mm src/capture_macos.mm src/capture_macos.h
-	$(CXX) $(CXXFLAGS) $(INCLUDES) src/main_mac.mm src/capture_macos.mm \
+# Dear ImGui (vendored in ../third_party/imgui) is used only by the
+# settings window of the GUI mode; see ../shared/gui.cpp. The macOS
+# settings window has a legacy OpenGL 2.1 context (like the composite
+# output), so the OpenGL2 backend is the one compiled here.
+IMGUI_SRCS = ../third_party/imgui/imgui.cpp ../third_party/imgui/imgui_draw.cpp \
+             ../third_party/imgui/imgui_tables.cpp \
+             ../third_party/imgui/imgui_widgets.cpp \
+             ../third_party/imgui/backends/imgui_impl_glfw.cpp \
+             ../third_party/imgui/backends/imgui_impl_opengl2.cpp
+
+super-imposer-mac: src/main_mac.mm src/capture_macos.mm src/capture_macos.h \
+                   ../shared/gui.cpp ../shared/gui.h $(IMGUI_SRCS)
+	$(CXX) $(CXXFLAGS) $(INCLUDES) -I../shared -I../third_party/imgui \
+	    -I../third_party/imgui/backends \
+	    src/main_mac.mm src/capture_macos.mm ../shared/gui.cpp $(IMGUI_SRCS) \
 	    -o $@ $(LIBDIRS) -lglfw $(FRAMEWORKS)
 
 test_source_mac: tools/test_source_mac.mm

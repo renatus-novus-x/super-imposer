@@ -56,6 +56,14 @@ bool X11Capture::findWindow(const char* titleSubstring) {
     redirected_ = false;
     if (!searchChildren(DefaultRootWindow(dpy_), titleSubstring))
         return false;
+    return openWindow(win_);
+}
+
+bool X11Capture::openWindow(Window w) {
+    win_ = w;
+    redirected_ = false;
+    if (!win_)
+        return false;
     // Redirect the window so it gets its own backing pixmap, whose
     // content is the window itself, covered or not. Automatic mode
     // keeps the window visible on screen as usual.
@@ -65,6 +73,65 @@ bool X11Capture::findWindow(const char* titleSubstring) {
         redirected_ = true;
     }
     return true;
+}
+
+namespace {
+
+// Title of one window: _NET_WM_NAME (UTF-8) when the window manager
+// or the application provides it, the legacy WM_NAME otherwise.
+std::string windowTitle(Display* dpy, Window w) {
+    Atom netName = XInternAtom(dpy, "_NET_WM_NAME", True);
+    if (netName != None) {
+        Atom utf8 = XInternAtom(dpy, "UTF8_STRING", True);
+        Atom type = None;
+        int format = 0;
+        unsigned long nItems = 0, after = 0;
+        unsigned char* data = nullptr;
+        if (XGetWindowProperty(dpy, w, netName, 0, 1024, False, utf8,
+                               &type, &format, &nItems, &after, &data) ==
+                Success &&
+            data) {
+            std::string s(reinterpret_cast<char*>(data));
+            XFree(data);
+            if (!s.empty())
+                return s;
+        } else if (data) {
+            XFree(data);
+        }
+    }
+    char* name = nullptr;
+    if (XFetchName(dpy, w, &name) && name) {
+        std::string s(name);
+        XFree(name);
+        return s;
+    }
+    return "";
+}
+
+void collectWindows(Display* dpy, Window parent,
+                    std::vector<WindowInfoX11>& out) {
+    Window root, parentOf;
+    Window* children = nullptr;
+    unsigned int count = 0;
+    if (!XQueryTree(dpy, parent, &root, &parentOf, &children, &count))
+        return;
+    for (unsigned int i = 0; i < count; ++i) {
+        std::string t = windowTitle(dpy, children[i]);
+        if (!t.empty())
+            out.push_back({children[i], t});
+        collectWindows(dpy, children[i], out);
+    }
+    if (children)
+        XFree(children);
+}
+
+}  // namespace
+
+std::vector<WindowInfoX11> enumerateWindowsX11(Display* dpy) {
+    std::vector<WindowInfoX11> out;
+    if (dpy)
+        collectWindows(dpy, DefaultRootWindow(dpy), out);
+    return out;
 }
 
 bool X11Capture::grab(Frame& out, const Crop& crop,

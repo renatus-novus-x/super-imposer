@@ -37,6 +37,7 @@
 #pragma once
 
 #include <cstdint>
+#include <string>
 #include <vector>
 
 // One captured frame, already cropped and converted to RGBA.
@@ -57,11 +58,28 @@ struct Crop {
     int h = 0;
 };
 
+// One window found by enumerateWindowsMac(): its CGWindowID and
+// its title (UTF-8).
+struct WindowInfoMac {
+    uint32_t id = 0;
+    std::string title;
+};
+
+// List all on-screen application windows that have a non-empty
+// title, front to back, excluding this process's own windows. Used
+// by the GUI mode to let the user pick sources by title. Without
+// the Screen Recording permission, other apps' titles are withheld
+// by macOS and the list comes back (nearly) empty.
+std::vector<WindowInfoMac> enumerateWindowsMac();
+
 class MacCapture {
 public:
     // Search all on-screen windows for one whose title contains
     // `titleSubstring`. Stores the CGWindowID on success.
     bool findWindow(const char* titleSubstring);
+    // Bind to a specific window (one returned by
+    // enumerateWindowsMac) instead of searching by title.
+    bool openWindow(uint32_t id);
     // Capture the window and fill `out` (cropped, RGBA, in pixels).
     // If keyEnabled, pixels equal to (kr, kg, kb) become transparent.
     bool grab(Frame& out, const Crop& crop,

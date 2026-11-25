@@ -15,8 +15,19 @@ LIBDIRS   = -L$(GLFW_PREFIX)/usr/lib/x86_64-linux-gnu \
 
 all: super-imposer test_source
 
-super-imposer: src/main.cpp src/capture_x11.cpp src/capture_x11.h
-	$(CXX) $(CXXFLAGS) $(INCLUDES) src/main.cpp src/capture_x11.cpp \
+# Dear ImGui (vendored in third_party/imgui) is used only by the
+# settings window of the GUI mode; see shared/gui.cpp.
+IMGUI_SRCS = third_party/imgui/imgui.cpp third_party/imgui/imgui_draw.cpp \
+             third_party/imgui/imgui_tables.cpp \
+             third_party/imgui/imgui_widgets.cpp \
+             third_party/imgui/backends/imgui_impl_glfw.cpp \
+             third_party/imgui/backends/imgui_impl_opengl3.cpp
+
+super-imposer: src/main.cpp src/capture_x11.cpp src/capture_x11.h \
+               shared/gui.cpp shared/gui.h $(IMGUI_SRCS)
+	$(CXX) $(CXXFLAGS) $(INCLUDES) -Ishared -Ithird_party/imgui \
+	    -Ithird_party/imgui/backends \
+	    src/main.cpp src/capture_x11.cpp shared/gui.cpp $(IMGUI_SRCS) \
 	    -o $@ $(LIBDIRS) -lglfw -lGL -lX11 -lXext -lXcomposite
 
 test_source: tools/test_source.cpp

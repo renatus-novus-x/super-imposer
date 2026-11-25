@@ -35,6 +35,41 @@ std::wstring widen(const char* s) {
     return w;
 }
 
+// Convert a wide string to UTF-8 (for the GUI's window list).
+std::string narrowUtf8(const std::wstring& w) {
+    int n = WideCharToMultiByte(CP_UTF8, 0, w.c_str(), -1, nullptr, 0,
+                                nullptr, nullptr);
+    if (n <= 1)
+        return "";
+    std::string s(static_cast<size_t>(n - 1), '\0');
+    WideCharToMultiByte(CP_UTF8, 0, w.c_str(), -1, &s[0], n, nullptr,
+                        nullptr);
+    return s;
+}
+
+// EnumWindows callback data for enumerateWindowsWin32().
+struct EnumState {
+    DWORD ownPid = 0;
+    std::vector<WindowInfoWin32>* out = nullptr;
+};
+
+BOOL CALLBACK enumAllProc(HWND hwnd, LPARAM param) {
+    auto* st = reinterpret_cast<EnumState*>(param);
+    DWORD pid = 0;
+    GetWindowThreadProcessId(hwnd, &pid);
+    if (pid == st->ownPid)
+        return TRUE;  // our own settings / output windows
+    if (!IsWindowVisible(hwnd))
+        return TRUE;  // hidden utility windows are not pickable
+    wchar_t title[1024];
+    int len = GetWindowTextW(hwnd, title, 1024);
+    if (len <= 0)
+        return TRUE;  // no title: cannot be picked by title
+    st->out->push_back(
+        {hwnd, narrowUtf8(std::wstring(title, static_cast<size_t>(len)))});
+    return TRUE;
+}
+
 }  // namespace
 
 HWND findWindowByTitle(const char* titleSubstring) {
@@ -44,6 +79,15 @@ HWND findWindowByTitle(const char* titleSubstring) {
     return st.found;
 }
 
+std::vector<WindowInfoWin32> enumerateWindowsWin32() {
+    std::vector<WindowInfoWin32> out;
+    EnumState st;
+    st.ownPid = GetCurrentProcessId();
+    st.out = &out;
+    EnumWindows(enumAllProc, reinterpret_cast<LPARAM>(&st));
+    return out;
+}
+
 Win32Capture::~Win32Capture() {
     releaseSurface();
 }
@@ -51,6 +95,11 @@ Win32Capture::~Win32Capture() {
 bool Win32Capture::findWindow(const char* titleSubstring) {
     hwnd_ = findWindowByTitle(titleSubstring);
     return hwnd_ != nullptr;
+}
+
+bool Win32Capture::openWindow(HWND hwnd) {
+    hwnd_ = hwnd;
+    return hwnd_ != nullptr && IsWindow(hwnd_);
 }
 
 bool Win32Capture::ensureSurface(int w, int h) {

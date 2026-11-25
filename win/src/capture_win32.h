@@ -27,6 +27,7 @@
 #endif
 #include <windows.h>
 #include <cstdint>
+#include <string>
 #include <vector>
 
 // One captured frame, already cropped and converted to RGBA.
@@ -54,6 +55,9 @@ public:
     // Search all top-level windows for one whose title contains
     // `titleSubstring` (given in the ANSI code page, like argv).
     virtual bool findWindow(const char* titleSubstring) = 0;
+    // Bind to a specific window (one returned by
+    // enumerateWindowsWin32) instead of searching by title.
+    virtual bool openWindow(HWND hwnd) = 0;
     // Capture the window and fill `out` (cropped, RGBA).
     // If keyEnabled, pixels equal to (kr, kg, kb) become transparent.
     virtual bool grab(Frame& out, const Crop& crop,
@@ -69,10 +73,24 @@ public:
 // Shared by all backends.
 HWND findWindowByTitle(const char* titleSubstring);
 
+// One window found by enumerateWindowsWin32(): its handle and its
+// title converted to UTF-8 (the GUI works in UTF-8).
+struct WindowInfoWin32 {
+    HWND hwnd = nullptr;
+    std::string titleUtf8;
+};
+
+// List the pickable top-level windows, front to back (EnumWindows
+// order): visible, with a non-empty title, and not owned by this
+// process (the settings and output windows must not offer
+// themselves as sources). Minimized windows are included.
+std::vector<WindowInfoWin32> enumerateWindowsWin32();
+
 class Win32Capture : public ICapture {
 public:
     ~Win32Capture() override;
     bool findWindow(const char* titleSubstring) override;
+    bool openWindow(HWND hwnd) override;
     bool grab(Frame& out, const Crop& crop,
               bool keyEnabled, uint8_t kr, uint8_t kg, uint8_t kb) override;
     bool geometry(int& x, int& y, int& w, int& h) override;

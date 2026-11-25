@@ -1,0 +1,127 @@
+// gui.h -- settings window for super-imposer (shared by all platforms).
+//
+// When the program is started without command-line arguments, it
+// opens this GUI instead of compositing right away: the user picks
+// the two source windows from a list of window titles and presses
+// the start button. Settings that are normally left at their
+// defaults (crop rectangles, key color, display and capture modes)
+// live under a collapsed "Advanced" header and are only shown on
+// demand. The compositing itself is unchanged; this file only draws
+// the settings window (Dear ImGui on a dedicated GLFW window) and
+// talks to the platform main through the callbacks below.
+//
+// The UI is bilingual (Japanese / English), switchable at runtime
+// from the window's Language menu; the initial language follows the
+// OS display language. All UI strings go through the string table
+// indexed by GuiStrId, so platform mains report status by id, not
+// by literal text.
+//
+// Platform differences are kept out of this file: the platform main
+// provides window enumeration (as id + UTF-8 title pairs) and the
+// start/stop actions. The window id is the platform's native window
+// handle widened to uint64_t (HWND on Windows, CGWindowID on macOS,
+// Window on X11).
+#pragma once
+
+#include <GLFW/glfw3.h>
+
+#include <cstdint>
+#include <functional>
+#include <string>
+#include <vector>
+
+struct GuiWindowInfo {
+    uint64_t id = 0;
+    std::string title;  // UTF-8
+};
+
+// String table ids for every piece of UI text. The order must match
+// the tables in gui.cpp.
+enum GuiStrId {
+    STR_SELECT_WINDOWS = 0,
+    STR_REFRESH,
+    STR_SOURCE_A,
+    STR_SOURCE_B,
+    STR_EMPTY_DEFAULT,
+    STR_EMPTY_MAC,
+    STR_ADVANCED,
+    STR_CROP_A,
+    STR_CROP_B,
+    STR_CROP_HINT,
+    STR_KEY_COLOR,
+    STR_KEY_BLACK,
+    STR_KEY_MAGENTA,
+    STR_KEY_INVALID,
+    STR_DISPLAY,
+    STR_OVERLAY,
+    STR_WINDOW_MODE,
+    STR_CAPTURE,
+    STR_CAPTURE_AUTO,
+    STR_CAPTURE_WGC,
+    STR_CAPTURE_PRINT,
+    STR_START,
+    STR_STOP,
+    STR_COMPOSITING,
+    STR_B_GONE,
+    STR_A_CLOSE_NOTE,
+    STR_MENU_LANGUAGE,
+    STR_ARGS_PREFIX,
+    STR_STATUS_LOST,
+    STR_STATUS_KEY_INVALID,
+    STR_STATUS_OPEN_FAILED,
+    STR_STATUS_CAPTURE_FAILED,
+    STR_STATUS_OUTPUT_FAILED,
+    STR_STATUS_COMPOSITING,
+    STR_STATUS_STOPPED,
+    STR_STATUS_OUTPUT_CLOSED,
+    GUI_STR_COUNT
+};
+
+struct GuiState {
+    std::vector<GuiWindowInfo> windows;  // result of the last enumeration
+    uint64_t idA = 0;  // selected source A window id (0 = none)
+    uint64_t idB = 0;  // selected source B window id (0 = none)
+    int cropA[4] = {0, 0, 0, 0};  // x, y, w, h (w/h 0 = to the edge)
+    int cropB[4] = {0, 0, 0, 0};
+    char keyHex[8] = "000000";    // key color as RRGGBB text
+    int displayMode = 0;          // 0 = attached overlay, 1 = window
+    int captureMode = 0;          // 0 = auto, 1 = Graphics Capture,
+                                  // 2 = PrintWindow (Windows only)
+    bool showCaptureMode = false;
+    bool compositing = false;     // set by the platform main
+    bool bGone = false;           // source B closed while compositing
+    int lang = -1;                // UI language: -1 = follow the OS,
+                                  // 0 = Japanese, 1 = English
+    int statusId = -1;            // GuiStrId of the status line (-1 = none)
+    int emptyNoteId = -1;         // GuiStrId of the note shown when no
+                                  // window is listed (-1 = the default)
+    double lastRefresh = -100.0;  // ImGui time of the last enumeration
+};
+
+struct GuiCallbacks {
+    // List the windows that may be picked (already filtered: no
+    // empty titles, not this program's own windows).
+    std::function<std::vector<GuiWindowInfo>()> enumerate;
+    // Start compositing with the current GuiState. The platform main
+    // sets st.compositing / st.statusId to report the outcome.
+    std::function<void()> onStart;
+    // Stop compositing and return to the selection screen.
+    std::function<void()> onStop;
+};
+
+// Initialize Dear ImGui on the given GLFW window (its OpenGL context
+// must be current). The Japanese font (M PLUS 1p) is embedded in the
+// binary, so no font file is needed at runtime, and the atlas is
+// built from the font's full glyph set: window titles containing
+// kanji outside the Joyo/Jinmeiyo lists, arrows, or other symbols
+// still render (a ranged atlas would show '?' for them). The
+// compositing windows use a different context and are not affected.
+bool guiInit(GLFWwindow* win);
+void guiShutdown();
+
+// Draw one frame of the settings window (NewFrame .. Render,
+// including clearing the framebuffer). The caller swaps buffers.
+void guiDrawFrame(GLFWwindow* win, GuiState& st, const GuiCallbacks& cb);
+
+// Parse st.keyHex ("RRGGBB") into components. False when invalid.
+bool guiParseKey(const GuiState& st, uint8_t& r, uint8_t& g, uint8_t& b);

@@ -11,7 +11,8 @@ MINGW_PREFIX ?= $(HOME)/workspace/tools/mingw/usr
 GLFW_WIN     ?= $(HOME)/workspace/tools/glfw-win/glfw-3.3.10.bin.WIN64
 
 CXX      = $(MINGW_PREFIX)/bin/x86_64-w64-mingw32-g++-posix
-CXXFLAGS = -O2 -std=c++17 -Wall -I$(GLFW_WIN)/include
+CXXFLAGS = -O2 -std=c++17 -Wall -I$(GLFW_WIN)/include \
+           -I../shared -I../third_party/imgui -I../third_party/imgui/backends
 # Full static linking of the compiler runtimes (libgcc, libstdc++ and
 # winpthread, which the -posix compiler model pulls in): the .exe then
 # depends only on Windows system DLLs.
@@ -20,11 +21,20 @@ GLFWLIBS = -L$(GLFW_WIN)/lib-mingw-w64 -lglfw3 -lopengl32 -lgdi32 -luser32 -lker
 
 all: super-imposer.exe test_source_win.exe
 
+# Dear ImGui (vendored in ../third_party/imgui) is used only by the
+# settings window of the GUI mode; see ../shared/gui.cpp.
+IMGUI_SRCS = ../third_party/imgui/imgui.cpp ../third_party/imgui/imgui_draw.cpp \
+             ../third_party/imgui/imgui_tables.cpp \
+             ../third_party/imgui/imgui_widgets.cpp \
+             ../third_party/imgui/backends/imgui_impl_glfw.cpp \
+             ../third_party/imgui/backends/imgui_impl_opengl3.cpp
+
 # capture_wgc.cpp is included for its factory function only: without
 # MSVC / C++/WinRT it compiles to a stub that reports Windows Graphics
 # Capture as unavailable, and the PrintWindow backend is used.
-super-imposer.exe: src/main_win.cpp src/capture_win32.cpp src/capture_win32.h src/capture_wgc.cpp src/capture_wgc.h
+super-imposer.exe: src/main_win.cpp src/capture_win32.cpp src/capture_win32.h src/capture_wgc.cpp src/capture_wgc.h ../shared/gui.cpp ../shared/gui.h $(IMGUI_SRCS)
 	$(CXX) $(CXXFLAGS) src/main_win.cpp src/capture_win32.cpp src/capture_wgc.cpp \
+	    ../shared/gui.cpp $(IMGUI_SRCS) \
 	    -o $@ $(LDFLAGS) $(GLFWLIBS)
 
 test_source_win.exe: tools/test_source_win.cpp
