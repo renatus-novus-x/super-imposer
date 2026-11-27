@@ -58,11 +58,14 @@ struct Crop {
     int h = 0;
 };
 
-// One window found by enumerateWindowsMac(): its CGWindowID and
-// its title (UTF-8).
+// One window found by enumerateWindowsMac(): its CGWindowID, its
+// title (UTF-8) and the owner application's name (UTF-8; feeds the
+// GUI's per-list search filter as the process name). macOS has no
+// window-class equivalent, so the GUI's class field stays empty.
 struct WindowInfoMac {
     uint32_t id = 0;
     std::string title;
+    std::string ownerName;
 };
 
 // List all on-screen application windows that have a non-empty

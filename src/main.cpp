@@ -186,7 +186,8 @@ int runGuiMode() {
             if (static_cast<uint64_t>(w.id) == selfGui ||
                 static_cast<uint64_t>(w.id) == selfOut)
                 continue;  // never offer our own windows as sources
-            list.push_back({static_cast<uint64_t>(w.id), w.title});
+            list.push_back({static_cast<uint64_t>(w.id), w.title,
+                            w.process, w.className});
         }
         return list;
     };

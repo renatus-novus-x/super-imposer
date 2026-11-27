@@ -56,8 +56,12 @@ std::vector<WindowInfoMac> enumerateWindowsMac() {
                 continue;
             long long wid = 0;
             CFNumberGetValue(numRef, kCFNumberSInt64Type, &wid);
+            NSString* owner = (NSString*)CFDictionaryGetValue(
+                dict, kCGWindowOwnerName);
             out.push_back({(uint32_t)wid,
-                           std::string([name UTF8String])});
+                           std::string([name UTF8String]),
+                           owner ? std::string([owner UTF8String])
+                                 : std::string()});
         }
         CFRelease(list);
     }

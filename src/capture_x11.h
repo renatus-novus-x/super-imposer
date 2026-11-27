@@ -34,11 +34,16 @@ struct Crop {
     int h = 0;
 };
 
-// One window found by enumerateWindowsX11(): its X window id and
-// its title (UTF-8 when _NET_WM_NAME is available).
+// One window found by enumerateWindowsX11(): its X window id, its
+// title (UTF-8 when _NET_WM_NAME is available), the owner process
+// name (from _NET_WM_PID via /proc) and the WM_CLASS class part.
+// Process and class feed the GUI's per-list search filter; either
+// may be empty when the window does not provide it.
 struct WindowInfoX11 {
     Window id = 0;
     std::string title;
+    std::string process;
+    std::string className;
 };
 
 // List all windows that have a non-empty title, walking the window

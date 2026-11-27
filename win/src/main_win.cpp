@@ -215,7 +215,7 @@ int runGuiMode() {
         for (const auto& w : enumerateWindowsWin32())
             list.push_back({static_cast<uint64_t>(
                                 reinterpret_cast<uintptr_t>(w.hwnd)),
-                            w.titleUtf8});
+                            w.titleUtf8, w.processUtf8, w.classUtf8});
         return list;
     };
     cb.onStart = [&]() {

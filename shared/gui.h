@@ -17,8 +17,9 @@
 // by literal text.
 //
 // Platform differences are kept out of this file: the platform main
-// provides window enumeration (as id + UTF-8 title pairs) and the
-// start/stop actions. The window id is the platform's native window
+// provides window enumeration (id + UTF-8 title, plus the owner
+// process name and window class where the platform has them, for
+// the per-list search filter) and the start/stop actions. The window id is the platform's native window
 // handle widened to uint64_t (HWND on Windows, CGWindowID on macOS,
 // Window on X11).
 #pragma once
@@ -34,7 +35,11 @@
 
 struct GuiWindowInfo {
     uint64_t id = 0;
-    std::string title;  // UTF-8
+    std::string title;      // UTF-8
+    std::string process;    // owner process / app name, UTF-8 (may be
+                            // empty when the platform cannot provide it)
+    std::string className;  // window class, UTF-8 (Windows class name,
+                            // X11 WM_CLASS; empty on macOS)
 };
 
 // String table ids for every piece of UI text. The order must match
@@ -76,6 +81,7 @@ enum GuiStrId {
     STR_STATUS_COMPOSITING,
     STR_STATUS_STOPPED,
     STR_STATUS_OUTPUT_CLOSED,
+    STR_SEARCH_HINT,
     GUI_STR_COUNT
 };
 
@@ -83,6 +89,8 @@ struct GuiState {
     std::vector<GuiWindowInfo> windows;  // result of the last enumeration
     uint64_t idA = 0;  // selected source A window id (0 = none)
     uint64_t idB = 0;  // selected source B window id (0 = none)
+    char searchA[128] = "";  // per-list filter text (source A list)
+    char searchB[128] = "";  // per-list filter text (source B list)
     int cropA[4] = {0, 0, 0, 0};  // x, y, w, h (w/h 0 = to the edge)
     int cropB[4] = {0, 0, 0, 0};
     char keyHex[8] = "000000";    // key color as RRGGBB text

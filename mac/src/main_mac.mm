@@ -211,7 +211,7 @@ int runGuiMode() {
     cb.enumerate = [&]() {
         std::vector<GuiWindowInfo> list;
         for (const auto& w : enumerateWindowsMac())
-            list.push_back({w.id, w.title});
+            list.push_back({w.id, w.title, w.ownerName, ""});
         return list;
     };
     cb.onStart = [&]() {

@@ -84,6 +84,7 @@ const char* const kStrJa[GUI_STR_COUNT] = {
     "合成中です。",
     "停止しました。",
     "出力窓が閉じられたため停止しました。",
+    "タイトル、プロセス名で検索",
 };
 
 const char* const kStrEn[GUI_STR_COUNT] = {
@@ -126,6 +127,7 @@ const char* const kStrEn[GUI_STR_COUNT] = {
     "Compositing.",
     "Stopped.",
     "Stopped because the output window was closed.",
+    "Search title or process name",
 };
 
 // The table of the language currently being drawn; set at the top of
@@ -183,21 +185,89 @@ std::string titleOf(const GuiState& st, uint64_t id) {
     return "";
 }
 
-// One window list (source A or B). `self` is the selection variable
-// of this list, `other` the selection of the other list: the other
-// list's window cannot be picked here.
+// Substring test with ASCII case folding. Folding only bytes below
+// 0x80 is safe on UTF-8 text: multibyte sequences never contain
+// bytes in the ASCII range, so Japanese text passes through and
+// matches as-is.
+bool containsFolded(const std::string& hay, const std::string& needle) {
+    if (needle.empty())
+        return true;
+    if (needle.size() > hay.size())
+        return false;
+    auto fold = [](char c) {
+        return (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a')
+                                      : c;
+    };
+    for (size_t i = 0; i + needle.size() <= hay.size(); ++i) {
+        size_t j = 0;
+        while (j < needle.size() && fold(hay[i + j]) == fold(needle[j]))
+            ++j;
+        if (j == needle.size())
+            return true;
+    }
+    return false;
+}
+
+std::string trimTerm(const char* s) {
+    std::string t = s ? s : "";
+    size_t b = t.find_first_not_of(" \t");
+    size_t e = t.find_last_not_of(" \t");
+    return b == std::string::npos ? "" : t.substr(b, e - b + 1);
+}
+
+// A window matches the filter when the term appears in its title,
+// its owner process name, or its window class (the three fields
+// VIZEN's source search also uses). An empty term matches all.
+bool windowMatches(const GuiWindowInfo& w, const std::string& term) {
+    return term.empty() || containsFolded(w.title, term) ||
+           containsFolded(w.process, term) ||
+           containsFolded(w.className, term);
+}
+
+// One window list (source A or B) with its own search field above
+// it. `self` is the selection variable of this list, `other` the
+// selection of the other list: the other list's window cannot be
+// picked here. Filtering only hides rows; a selection whose window
+// is filtered out stays selected.
 void windowList(GuiState& st, const char* label, const char* idStr,
-                uint64_t& self, uint64_t other, float rows) {
+                uint64_t& self, uint64_t other, float rows,
+                char* searchBuf, size_t searchBufSize) {
     ImGui::TextUnformatted(label);
     ImGui::PushID(idStr);
+    std::string term = trimTerm(searchBuf);
+    int hits = 0;
+    for (const auto& w : st.windows)
+        if (windowMatches(w, term))
+            ++hits;
+    ImGui::SetNextItemWidth(-76.0f);
+    ImGui::InputTextWithHint("##search", S(STR_SEARCH_HINT), searchBuf,
+                             searchBufSize);
+    ImGui::SameLine();
+    char cbuf[32];
+    std::snprintf(cbuf, sizeof(cbuf), "%d / %d", hits,
+                  static_cast<int>(st.windows.size()));
+    ImGui::TextUnformatted(cbuf);
     float h = ImGui::GetTextLineHeightWithSpacing() * rows + 8.0f;
     if (ImGui::BeginListBox("##list", ImVec2(-FLT_MIN, h))) {
         for (const auto& w : st.windows) {
+            if (!windowMatches(w, term))
+                continue;
             std::string item = w.title + "##" + std::to_string(w.id);
             bool disabled = (w.id == other);
             ImGui::BeginDisabled(disabled);
+            float rowX = ImGui::GetCursorPosX();
             if (ImGui::Selectable(item.c_str(), w.id == self))
                 self = w.id;
+            if (!w.process.empty()) {
+                // The selectable spans the full row width, so place
+                // the process name by absolute offset, right after
+                // the title text.
+                float tx = rowX + ImGui::CalcTextSize(w.title.c_str()).x +
+                           14.0f;
+                ImGui::SameLine(tx);
+                ImGui::TextColored(ImVec4(0.55f, 0.55f, 0.62f, 1.0f),
+                                   "(%s)", w.process.c_str());
+            }
             ImGui::EndDisabled();
         }
         ImGui::EndListBox();
@@ -225,8 +295,11 @@ void cropRow(const char* label, const char* idStr, int v[4]) {
 
 void refreshList(GuiState& st, const GuiCallbacks& cb) {
     st.windows = cb.enumerate();
-    for (auto& w : st.windows)
+    for (auto& w : st.windows) {
         w.title = sanitizeTitle(w.title);
+        w.process = sanitizeTitle(w.process);
+        w.className = sanitizeTitle(w.className);
+    }
     st.lastRefresh = ImGui::GetTime();
     auto alive = [&](uint64_t id) {
         if (id == 0)
@@ -380,8 +453,10 @@ void guiDrawFrame(GLFWwindow* win, GuiState& st, const GuiCallbacks& cb) {
         if (ImGui::Button(S(STR_REFRESH), ImVec2(70, 0)))
             refreshList(st, cb);
 
-        windowList(st, S(STR_SOURCE_A), "listA", st.idA, st.idB, 5.0f);
-        windowList(st, S(STR_SOURCE_B), "listB", st.idB, st.idA, 4.0f);
+        windowList(st, S(STR_SOURCE_A), "listA", st.idA, st.idB, 4.0f,
+                   st.searchA, sizeof(st.searchA));
+        windowList(st, S(STR_SOURCE_B), "listB", st.idB, st.idA, 3.0f,
+                   st.searchB, sizeof(st.searchB));
         if (st.windows.empty()) {
             ImGui::TextWrapped(
                 "%s", S(static_cast<GuiStrId>(

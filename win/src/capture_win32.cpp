@@ -68,8 +68,37 @@ BOOL CALLBACK enumAllProc(HWND hwnd, LPARAM param) {
     int len = GetWindowTextW(hwnd, title, 1024);
     if (len <= 0)
         return TRUE;  // no title: cannot be picked by title
+    wchar_t cls[256];
+    std::string classUtf8;
+    if (GetClassNameW(hwnd, cls, 256) > 0)
+        classUtf8 = narrowUtf8(cls);
+    // Owner process name: executable base name, ".exe" stripped so
+    // the list reads like VIZEN's Sources screen ("explorer",
+    // "chrome", ...). Best effort: stays empty when the process
+    // cannot be opened.
+    std::string processUtf8;
+    if (pid != 0) {
+        HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE,
+                               pid);
+        if (h) {
+            wchar_t path[1024];
+            DWORD n = 1024;
+            if (QueryFullProcessImageNameW(h, 0, path, &n) && n > 0) {
+                std::wstring p(path, n);
+                size_t slash = p.find_last_of(L"\\/");
+                if (slash != std::wstring::npos)
+                    p = p.substr(slash + 1);
+                if (p.size() > 4 &&
+                    _wcsicmp(p.c_str() + p.size() - 4, L".exe") == 0)
+                    p.resize(p.size() - 4);
+                processUtf8 = narrowUtf8(p);
+            }
+            CloseHandle(h);
+        }
+    }
     st->out->push_back(
-        {hwnd, narrowUtf8(std::wstring(title, static_cast<size_t>(len)))});
+        {hwnd, narrowUtf8(std::wstring(title, static_cast<size_t>(len))),
+         processUtf8, classUtf8});
     return TRUE;
 }
 

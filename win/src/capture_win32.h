@@ -73,11 +73,17 @@ public:
 // Shared by all backends.
 HWND findWindowByTitle(const char* titleSubstring);
 
-// One window found by enumerateWindowsWin32(): its handle and its
-// title converted to UTF-8 (the GUI works in UTF-8).
+// One window found by enumerateWindowsWin32(): its handle, its
+// title, the owner process name (executable base name without the
+// ".exe" suffix) and the window class name, all converted to UTF-8
+// (the GUI works in UTF-8). Process and class feed the GUI's
+// per-list search filter; either may be empty when it cannot be
+// obtained.
 struct WindowInfoWin32 {
     HWND hwnd = nullptr;
     std::string titleUtf8;
+    std::string processUtf8;
+    std::string classUtf8;
 };
 
 // List the pickable top-level windows, front to back (EnumWindows

@@ -2,7 +2,9 @@
 #include "capture_x11.h"
 
 #include <X11/extensions/Xcomposite.h>
+#include <X11/Xatom.h>  // XA_CARDINAL
 #include <X11/Xutil.h>  // XGetPixel / XDestroyImage macros
+#include <cstdio>
 #include <cstring>
 #include <string>
 
@@ -108,6 +110,55 @@ std::string windowTitle(Display* dpy, Window w) {
     return "";
 }
 
+// The class part of WM_CLASS (the application class, e.g.
+// "Firefox"). Empty when the window sets no class.
+std::string windowClass(Display* dpy, Window w) {
+    XClassHint hint;
+    std::string cls;
+    if (XGetClassHint(dpy, w, &hint)) {
+        if (hint.res_class)
+            cls = hint.res_class;
+        if (hint.res_name)
+            XFree(hint.res_name);
+        if (hint.res_class)
+            XFree(hint.res_class);
+    }
+    return cls;
+}
+
+// Owner process name from _NET_WM_PID, read from /proc/<pid>/comm.
+// Empty when the window carries no pid or the process is gone.
+std::string windowProcess(Display* dpy, Window w) {
+    Atom pidAtom = XInternAtom(dpy, "_NET_WM_PID", True);
+    if (pidAtom == None)
+        return "";
+    Atom type = None;
+    int format = 0;
+    unsigned long nItems = 0, after = 0;
+    unsigned char* data = nullptr;
+    if (XGetWindowProperty(dpy, w, pidAtom, 0, 1, False, XA_CARDINAL,
+                           &type, &format, &nItems, &after, &data) !=
+            Success ||
+        !data)
+        return "";
+    unsigned long pid = *reinterpret_cast<unsigned long*>(data);
+    XFree(data);
+    if (pid == 0)
+        return "";
+    char path[64];
+    std::snprintf(path, sizeof(path), "/proc/%lu/comm", pid);
+    std::string name;
+    if (FILE* f = std::fopen(path, "r")) {
+        char buf[256];
+        if (std::fgets(buf, sizeof(buf), f))
+            name = buf;
+        std::fclose(f);
+    }
+    while (!name.empty() && (name.back() == '\n' || name.back() == '\r'))
+        name.pop_back();
+    return name;
+}
+
 void collectWindows(Display* dpy, Window parent,
                     std::vector<WindowInfoX11>& out) {
     Window root, parentOf;
@@ -118,7 +169,9 @@ void collectWindows(Display* dpy, Window parent,
     for (unsigned int i = 0; i < count; ++i) {
         std::string t = windowTitle(dpy, children[i]);
         if (!t.empty())
-            out.push_back({children[i], t});
+            out.push_back({children[i], t,
+                           windowProcess(dpy, children[i]),
+                           windowClass(dpy, children[i])});
         collectWindows(dpy, children[i], out);
     }
     if (children)
