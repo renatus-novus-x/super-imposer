@@ -26,7 +26,7 @@ The settings window shows a live preview of the two selected windows while you p
 
 ## Demo
 
-An example composite: a game running in XEiJ (source A) over the demo_earth window (source B), which draws the Earth. The black of source A becomes transparent through the key color.
+An example composite: a game running in XEiJ (source A) over the demo_earth window (source B), which draws the Earth. The black of source A becomes transparent through the key color. demo_earth opens a 4:3 window; its brightness is adjustable from the right-click menu or with `--brightness 0.0` to `1.0` (default 0.5, dim enough to sit behind the game as a moving wallpaper).
 
 ![Composite](docs/images/demo-composite.gif)
 
