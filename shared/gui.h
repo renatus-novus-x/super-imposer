@@ -86,6 +86,8 @@ enum GuiStrId {
     STR_PREVIEW_NONE,
     STR_PREVIEW_FAILED,
     STR_PREVIEW_NOTE,
+    STR_PREVIEW_KEY,
+    STR_PREVIEW_NOTE_CROP_ONLY,
     GUI_STR_COUNT
 };
 
@@ -109,6 +111,11 @@ struct GuiState {
     int cropA[4] = {0, 0, 0, 0};  // x, y, w, h (w/h 0 = to the edge)
     int cropB[4] = {0, 0, 0, 0};
     char keyHex[8] = "000000";    // key color as RRGGBB text
+    bool previewKey = false;      // show the keyed-out area of the
+                                  // front preview as a checkerboard
+                                  // (off by default: at first sight
+                                  // the checkerboard reads as damage
+                                  // to the picture, not as keying)
     int displayMode = 0;          // 0 = attached overlay, 1 = window
     int captureMode = 0;          // 0 = auto, 1 = Graphics Capture,
                                   // 2 = PrintWindow (Windows only)

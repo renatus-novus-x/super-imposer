@@ -25,7 +25,8 @@
 // parameters in struct ViewState from outside; keep them together.
 //
 // Options: --speed N (rotation speed multiplier, default 1),
-//          --size WxH (default 960x540), --still (no rotation),
+//          --size WxH (default 960x720, 4:3 like the X68000 screen
+//          it backs), --still (no rotation),
 //          --spin0 DEG (initial rotation; 140 shows Europe at night).
 
 #ifdef _WIN32
@@ -680,7 +681,7 @@ void onScroll(GLFWwindow*, double, double yoff) {
 }  // namespace
 
 int main(int argc, char** argv) {
-    int width = 960, height = 540;
+    int width = 960, height = 720;  // 4:3, matching the X68000 screen
     std::string exeDir;
     if (argc > 0) {
         const char* slash = std::strrchr(argv[0], '/');

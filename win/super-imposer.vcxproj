@@ -46,7 +46,10 @@
       <AdditionalIncludeDirectories>$(GLFW_DIR)\include;..\shared;..\third_party\imgui;..\third_party\imgui\backends;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
-      <SubSystem>Console</SubSystem>
+      <!-- GUI subsystem: no console window. The entry point stays
+           the plain main() via mainCRTStartup. -->
+      <SubSystem>Windows</SubSystem>
+      <EntryPointSymbol>mainCRTStartup</EntryPointSymbol>
       <!-- The official GLFW binary package's lib-vc2022 glfw3.lib is
            built with the DLL runtime (/MD), so this project uses the
            DLL runtime in both configurations (see RuntimeLibrary). -->

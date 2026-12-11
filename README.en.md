@@ -22,7 +22,7 @@ super-imposer recreates that experience in software, without modifying any emula
 [ Any other window ] --capture+crop--+    or [ Independent output window ]
 ```
 
-The settings window shows a live preview of the two selected windows while you pick them: for the front source (A), the area that the key color will make transparent is shown as a checkerboard, and the crop rectangle as a dashed yellow frame.
+The settings window shows a live preview of the two selected windows while you pick them, with the crop rectangle as a dashed yellow frame. A checkbox under Advanced settings can also show the front source (A)'s keyed-out area as a checkerboard (off by default).
 
 ## Demo
 

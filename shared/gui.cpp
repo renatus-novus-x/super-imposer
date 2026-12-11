@@ -3,10 +3,10 @@
 // One borderless ImGui window fills the GLFW window. The layout is:
 //   [menu bar: Language]
 //   "Select the windows..."  [Refresh] | Preview
-//   source A list / source B list      |   A: <title>  [live image,
-//   > Advanced (collapsed by default:  |     keyed area checkered,
-//      crop A / crop B / key color /   |     crop rectangle framed]
-//      display / capture / args line)  |   B: <title>  [live image]
+//   front list / back list             |   Front: <title> [live image,
+//   > Advanced (collapsed by default:  |     keyed area optionally
+//      crops / key color / display /   |     checkered, crop framed]
+//      capture / args line)            |   Back: <title>  [live image]
 //   [Start compositing]
 //   status line
 // While compositing, the window shows a compact panel instead
@@ -52,15 +52,15 @@ namespace {
 const char* const kStrJa[GUI_STR_COUNT] = {
     "合成する窓を選んでください",
     "更新",
-    "ソースA（前面・エミュレータ）",
-    "ソースB（背面・映像など）",
+    "前面",
+    "背面",
     "窓が見つかりません。対象のアプリを起動してから「更新」を押してください。",
     "画面収録の許可がないため、他のアプリの窓が表示されません。システム設定 → "
     "プライバシーとセキュリティ → 画面収録 で super-imposer "
     "を許可してから、「更新」を押してください。",
     "詳細設定",
-    "切り取り（A）",
-    "切り取り（B）",
+    "切り取り（前面）",
+    "切り取り（背面）",
     "w / h の 0 は「端まで」です。",
     "抜き色",
     "黒",
@@ -76,8 +76,8 @@ const char* const kStrJa[GUI_STR_COUNT] = {
     "合成を開始",
     "停止",
     "合成中",
-    "（閉じられたため、A のみ表示しています）",
-    "ソースA の窓を閉じると、アプリケーションも終了します。",
+    "（閉じられたため、前面のみ表示しています）",
+    "前面の窓を閉じると、アプリケーションも終了します。",
     "言語",
     "相当する引数: ",
     "選択していた窓が閉じられました。一覧から選び直してください。",
@@ -93,21 +93,23 @@ const char* const kStrJa[GUI_STR_COUNT] = {
     "未選択",
     "取得できません",
     "市松＝抜き色で透明になる部分、黄色枠＝切り取り範囲",
+    "プレビューで抜き色を市松表示",
+    "黄色枠＝切り取り範囲（抜き色の市松表示は詳細設定で有効化できます）",
 };
 
 const char* const kStrEn[GUI_STR_COUNT] = {
     "Select the windows to composite",
     "Refresh",
-    "Source A (front, emulator)",
-    "Source B (back, video, etc.)",
+    "Front",
+    "Back",
     "No windows found. Start the target apps, then press Refresh.",
     "Other apps' windows are hidden because Screen Recording "
     "permission is not granted. Allow super-imposer under System "
     "Settings > Privacy & Security > Screen Recording, then press "
     "Refresh.",
     "Advanced",
-    "Crop (A)",
-    "Crop (B)",
+    "Crop (front)",
+    "Crop (back)",
     "A w / h of 0 means \"to the edge\".",
     "Key color",
     "Black",
@@ -123,8 +125,8 @@ const char* const kStrEn[GUI_STR_COUNT] = {
     "Start compositing",
     "Stop",
     "Compositing",
-    "(closed; showing A only)",
-    "Closing source A's window quits the application.",
+    "(closed; showing the front only)",
+    "Closing the front window quits the application.",
     "Language",
     "Equivalent arguments: ",
     "A selected window was closed. Please pick again from the list.",
@@ -140,6 +142,9 @@ const char* const kStrEn[GUI_STR_COUNT] = {
     "Not selected",
     "Could not capture",
     "Checkerboard: keyed-out area. Yellow frame: crop area.",
+    "Show keyed area as checkerboard in preview",
+    "Yellow frame: crop area. (The keyed-area checkerboard can be "
+    "enabled under Advanced settings.)",
 };
 
 // The table of the language currently being drawn; set at the top of
@@ -334,9 +339,10 @@ void refreshList(GuiState& st, const GuiCallbacks& cb) {
 // next to the lists, so the user can confirm the pick and the
 // crop/key settings before starting. Frames come from the
 // platform's grabPreview callback, throttled to ~15 fps, and are
-// box-downscaled on the CPU to the pane size. For source A, pixels
-// matching the key color become a checkerboard, showing what will
-// be transparent; the crop rectangle is drawn as a dashed yellow
+// box-downscaled on the CPU to the pane size. For the front source,
+// pixels matching the key color can be shown as a checkerboard
+// (GuiState::previewKey, off by default), showing what will be
+// transparent; the crop rectangle is drawn as a dashed yellow
 // frame over both panes (only when it is not the whole window).
 struct PreviewPane {
     GLuint tex = 0;
@@ -386,7 +392,7 @@ void updatePreview(PreviewPane& p, bool isA, uint64_t id,
     g_previewScaled.resize(static_cast<size_t>(dw) * dh * 4);
 
     uint8_t kr = 0, kg = 0, kb = 0;
-    bool keyOk = isA && guiParseKey(st, kr, kg, kb);
+    bool keyOk = isA && st.previewKey && guiParseKey(st, kr, kg, kb);
     const uint8_t* src = g_previewFrame.rgba.data();
     for (int y = 0; y < dh; ++y) {
         int sy0 = static_cast<int>(y / scale);
@@ -629,11 +635,13 @@ void guiDrawFrame(GLFWwindow* win, GuiState& st, const GuiCallbacks& cb) {
         // ------- compact panel while compositing -------
         ImGui::TextUnformatted(S(STR_COMPOSITING));
         ImGui::Separator();
-        ImGui::Text("A: %s", titleOf(st, st.idA).c_str());
+        ImGui::Text("%s: %s", S(STR_SOURCE_A),
+                    titleOf(st, st.idA).c_str());
         if (st.bGone) {
-            ImGui::Text("B: %s", S(STR_B_GONE));
+            ImGui::Text("%s: %s", S(STR_SOURCE_B), S(STR_B_GONE));
         } else {
-            ImGui::Text("B: %s", titleOf(st, st.idB).c_str());
+            ImGui::Text("%s: %s", S(STR_SOURCE_B),
+                        titleOf(st, st.idB).c_str());
         }
         ImGui::Spacing();
         if (ImGui::Button(S(STR_STOP), ImVec2(160, 36)))
@@ -698,6 +706,8 @@ void guiDrawFrame(GLFWwindow* win, GuiState& st, const GuiCallbacks& cb) {
             ImGui::SameLine();
             if (ImGui::Button(S(STR_KEY_MAGENTA)))
                 std::strncpy(st.keyHex, "FF00FF", sizeof(st.keyHex));
+            ImGui::SameLine();
+            ImGui::Checkbox(S(STR_PREVIEW_KEY), &st.previewKey);
             if (!keyOk) {
                 ImGui::SameLine();
                 ImGui::TextColored(ImVec4(1.0f, 0.4f, 0.4f, 1.0f), "%s",
@@ -757,13 +767,15 @@ void guiDrawFrame(GLFWwindow* win, GuiState& st, const GuiCallbacks& cb) {
         ImGui::TextUnformatted(S(STR_PREVIEW));
         const int paneW = 440;
         updatePreview(g_previewA, true, st.idA, st, cb, paneW, 300);
-        previewPane(g_previewA, "A", titleOf(st, st.idA), st.idA,
-                    st.cropA, static_cast<float>(paneW), 300);
-        ImGui::TextWrapped("%s", S(STR_PREVIEW_NOTE));
+        previewPane(g_previewA, S(STR_SOURCE_A), titleOf(st, st.idA),
+                    st.idA, st.cropA, static_cast<float>(paneW), 300);
+        ImGui::TextWrapped(
+            "%s", S(st.previewKey ? STR_PREVIEW_NOTE
+                                  : STR_PREVIEW_NOTE_CROP_ONLY));
         ImGui::Spacing();
         updatePreview(g_previewB, false, st.idB, st, cb, paneW, 220);
-        previewPane(g_previewB, "B", titleOf(st, st.idB), st.idB,
-                    st.cropB, static_cast<float>(paneW), 220);
+        previewPane(g_previewB, S(STR_SOURCE_B), titleOf(st, st.idB),
+                    st.idB, st.cropB, static_cast<float>(paneW), 220);
         ImGui::EndChild();
     }
 
