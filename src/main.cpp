@@ -128,9 +128,10 @@ void makePassiveOverlay(Display* dpy, GLFWwindow* win) {
 // The settings window stays open while compositing and can stop it.
 // Source A closing still ends the whole application, as in CLI mode.
 int runGuiMode() {
-    X11Capture probe, capA, capB;
+    X11Capture probe, capA, capB, prevA, prevB;
     if (!probe.openDisplay() || !capA.openDisplay() ||
-        !capB.openDisplay()) {
+        !capB.openDisplay() || !prevA.openDisplay() ||
+        !prevB.openDisplay()) {
         std::fprintf(stderr, "cannot open X display\n");
         return 1;
     }
@@ -140,7 +141,7 @@ int runGuiMode() {
         std::fprintf(stderr, "glfwInit failed\n");
         return 1;
     }
-    GLFWwindow* gui = glfwCreateWindow(760, 700, "super-imposer " SUPER_IMPOSER_VERSION,
+    GLFWwindow* gui = glfwCreateWindow(1180, 720, "super-imposer " SUPER_IMPOSER_VERSION,
                                        nullptr, nullptr);
     if (!gui) {
         std::fprintf(stderr, "glfwCreateWindow failed\n");
@@ -155,7 +156,7 @@ int runGuiMode() {
     GLFWwindow* out = nullptr;
     GLuint texA = 0, texB = 0;
     int texAW = 0, texAH = 0, texBW = 0, texBH = 0;
-    Frame frameA, frameB;
+    Frame frameA, frameB, framePreview;
     int placedX = -1, placedY = -1, placedW = -1, placedH = -1;
     Crop cropA{0, 0, 0, 0}, cropB{0, 0, 0, 0};
     uint8_t keyR = 0, keyG = 0, keyB = 0;
@@ -241,6 +242,19 @@ int runGuiMode() {
     cb.onStop = [&]() {
         stopComposite();
         st.statusId = STR_STATUS_STOPPED;
+    };
+    cb.grabPreview = [&](bool isA, uint64_t id, GuiPreviewFrame& out) {
+        X11Capture& cap = isA ? prevA : prevB;
+        if (cap.window() != static_cast<Window>(id) &&
+            !cap.openWindow(static_cast<Window>(id)))
+            return false;
+        if (!cap.grab(framePreview, Crop{0, 0, 0, 0}, false, 0, 0, 0))
+            return false;
+        out.width = framePreview.width;
+        out.height = framePreview.height;
+        out.rgba = framePreview.rgba;
+        out.cropScale = 1.0f;
+        return true;
     };
 
     while (!glfwWindowShouldClose(gui)) {

@@ -2,11 +2,11 @@
 //
 // One borderless ImGui window fills the GLFW window. The layout is:
 //   [menu bar: Language]
-//   "Select the windows..."            [Refresh]
-//   source A list / source B list      (window titles, click to pick)
-//   > Advanced                          (collapsed by default:
-//      crop A / crop B / key color /    crop, key color, display
-//      display / capture / args line)   and capture settings)
+//   "Select the windows..."  [Refresh] | Preview
+//   source A list / source B list      |   A: <title>  [live image,
+//   > Advanced (collapsed by default:  |     keyed area checkered,
+//      crop A / crop B / key color /   |     crop rectangle framed]
+//      display / capture / args line)  |   B: <title>  [live image]
 //   [Start compositing]
 //   status line
 // While compositing, the window shows a compact panel instead
@@ -17,6 +17,7 @@
 // initial language follows the OS display language.
 #include "gui.h"
 
+#include <algorithm>
 #include <cctype>
 #include <cfloat>
 #include <cstdio>
@@ -35,6 +36,9 @@
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX  // keep std::min / std::max usable (preview code)
 #endif
 #include <windows.h>
 #elif defined(__APPLE__)
@@ -85,6 +89,10 @@ const char* const kStrJa[GUI_STR_COUNT] = {
     "停止しました。",
     "出力窓が閉じられたため停止しました。",
     "タイトル、プロセス名で検索",
+    "プレビュー",
+    "未選択",
+    "取得できません",
+    "市松＝抜き色で透明になる部分、黄色枠＝切り取り範囲",
 };
 
 const char* const kStrEn[GUI_STR_COUNT] = {
@@ -128,6 +136,10 @@ const char* const kStrEn[GUI_STR_COUNT] = {
     "Stopped.",
     "Stopped because the output window was closed.",
     "Search title or process name",
+    "Preview",
+    "Not selected",
+    "Could not capture",
+    "Checkerboard: keyed-out area. Yellow frame: crop area.",
 };
 
 // The table of the language currently being drawn; set at the top of
@@ -317,6 +329,187 @@ void refreshList(GuiState& st, const GuiCallbacks& cb) {
     }
 }
 
+// ----------------------------------------------------------------
+// Selection-screen preview: a live view of the two selected windows
+// next to the lists, so the user can confirm the pick and the
+// crop/key settings before starting. Frames come from the
+// platform's grabPreview callback, throttled to ~15 fps, and are
+// box-downscaled on the CPU to the pane size. For source A, pixels
+// matching the key color become a checkerboard, showing what will
+// be transparent; the crop rectangle is drawn as a dashed yellow
+// frame over both panes (only when it is not the whole window).
+struct PreviewPane {
+    GLuint tex = 0;
+    int texW = 0, texH = 0;      // uploaded (downscaled) size
+    int frameW = 0, frameH = 0;  // full frame size (crop math)
+    float cropScale = 1.0f;
+    uint64_t id = 0;             // window the texture belongs to
+    bool ok = false;             // last grab succeeded
+    double lastGrab = -1.0;
+};
+PreviewPane g_previewA, g_previewB;
+GuiPreviewFrame g_previewFrame;        // reused grab buffer
+std::vector<uint8_t> g_previewScaled;  // reused downscale buffer
+
+void updatePreview(PreviewPane& p, bool isA, uint64_t id,
+                   const GuiState& st, const GuiCallbacks& cb,
+                   int maxW, int maxH) {
+    if (id != p.id) {
+        p.id = id;
+        p.ok = false;
+        p.texW = p.texH = 0;
+        p.lastGrab = -1.0;
+    }
+    if (id == 0 || !cb.grabPreview)
+        return;
+    double now = ImGui::GetTime();
+    if (now - p.lastGrab < 1.0 / 15.0)
+        return;
+    p.lastGrab = now;
+    if (!cb.grabPreview(isA, id, g_previewFrame) ||
+        g_previewFrame.width <= 0 || g_previewFrame.height <= 0 ||
+        g_previewFrame.rgba.size() <
+            static_cast<size_t>(g_previewFrame.width) *
+                g_previewFrame.height * 4) {
+        p.ok = false;  // keep showing the last good frame, if any
+        return;
+    }
+    p.ok = true;
+    p.frameW = g_previewFrame.width;
+    p.frameH = g_previewFrame.height;
+    p.cropScale = g_previewFrame.cropScale;
+
+    float scale = std::min({1.0f, maxW / static_cast<float>(p.frameW),
+                            maxH / static_cast<float>(p.frameH)});
+    int dw = std::max(1, static_cast<int>(p.frameW * scale));
+    int dh = std::max(1, static_cast<int>(p.frameH * scale));
+    g_previewScaled.resize(static_cast<size_t>(dw) * dh * 4);
+
+    uint8_t kr = 0, kg = 0, kb = 0;
+    bool keyOk = isA && guiParseKey(st, kr, kg, kb);
+    const uint8_t* src = g_previewFrame.rgba.data();
+    for (int y = 0; y < dh; ++y) {
+        int sy0 = static_cast<int>(y / scale);
+        int sy1 = std::min(p.frameH,
+                           std::max(sy0 + 1, static_cast<int>((y + 1) / scale)));
+        for (int x = 0; x < dw; ++x) {
+            int sx0 = static_cast<int>(x / scale);
+            int sx1 = std::min(
+                p.frameW,
+                std::max(sx0 + 1, static_cast<int>((x + 1) / scale)));
+            int sumR = 0, sumG = 0, sumB = 0, keyHits = 0, n = 0;
+            for (int sy = sy0; sy < sy1; ++sy) {
+                const uint8_t* row =
+                    src + (static_cast<size_t>(sy) * p.frameW + sx0) * 4;
+                for (int sx = sx0; sx < sx1; ++sx, row += 4) {
+                    sumR += row[0];
+                    sumG += row[1];
+                    sumB += row[2];
+                    // Small tolerance: downscaling blends edge
+                    // pixels, so the exact equality used when
+                    // compositing would understate the keyed area.
+                    if (keyOk && std::abs(row[0] - kr) <= 10 &&
+                        std::abs(row[1] - kg) <= 10 &&
+                        std::abs(row[2] - kb) <= 10)
+                        ++keyHits;
+                    ++n;
+                }
+            }
+            uint8_t* dpx =
+                &g_previewScaled[(static_cast<size_t>(y) * dw + x) * 4];
+            if (keyOk && keyHits * 2 > n) {
+                uint8_t c = ((x / 8) + (y / 8)) % 2 ? 150 : 205;
+                dpx[0] = dpx[1] = dpx[2] = c;
+            } else {
+                dpx[0] = static_cast<uint8_t>(sumR / n);
+                dpx[1] = static_cast<uint8_t>(sumG / n);
+                dpx[2] = static_cast<uint8_t>(sumB / n);
+            }
+            dpx[3] = 255;
+        }
+    }
+
+    if (!p.tex) {
+        glGenTextures(1, &p.tex);
+        glBindTexture(GL_TEXTURE_2D, p.tex);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    } else {
+        glBindTexture(GL_TEXTURE_2D, p.tex);
+    }
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, dw, dh, 0, GL_RGBA,
+                 GL_UNSIGNED_BYTE, g_previewScaled.data());
+    p.texW = dw;
+    p.texH = dh;
+}
+
+void dashedRect(ImDrawList* dl, ImVec2 a, ImVec2 b, ImU32 color) {
+    const float dash = 8.0f, gap = 6.0f;
+    for (float x = a.x; x < b.x; x += dash + gap) {
+        float x2 = std::min(x + dash, b.x);
+        dl->AddLine(ImVec2(x, a.y), ImVec2(x2, a.y), color, 2.0f);
+        dl->AddLine(ImVec2(x, b.y), ImVec2(x2, b.y), color, 2.0f);
+    }
+    for (float y = a.y; y < b.y; y += dash + gap) {
+        float y2 = std::min(y + dash, b.y);
+        dl->AddLine(ImVec2(a.x, y), ImVec2(a.x, y2), color, 2.0f);
+        dl->AddLine(ImVec2(b.x, y), ImVec2(b.x, y2), color, 2.0f);
+    }
+}
+
+// One preview pane: "A: <title>" over the live image (or a
+// placeholder), with the crop rectangle overlaid.
+void previewPane(PreviewPane& p, const char* label,
+                 const std::string& title, uint64_t id,
+                 const int crop[4], float paneW, int maxH) {
+    if (id == 0)
+        ImGui::Text("%s: %s", label, S(STR_PREVIEW_NONE));
+    else
+        ImGui::Text("%s: %s", label, title.c_str());
+    ImVec2 pos = ImGui::GetCursorScreenPos();
+    if (p.tex && p.texW > 0 && p.id == id) {
+        ImGui::Image(static_cast<ImTextureID>(p.tex),
+                     ImVec2(static_cast<float>(p.texW),
+                            static_cast<float>(p.texH)));
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        ImVec2 imgMax(pos.x + p.texW, pos.y + p.texH);
+        dl->AddRect(pos, imgMax, IM_COL32(90, 90, 90, 255));
+        // Crop rectangle in frame pixels, scaled to the pane.
+        float fx = crop[0] * p.cropScale;
+        float fy = crop[1] * p.cropScale;
+        float fw = crop[2] > 0 ? crop[2] * p.cropScale : p.frameW - fx;
+        float fh = crop[3] > 0 ? crop[3] * p.cropScale : p.frameH - fy;
+        bool whole = fx <= 0 && fy <= 0 && fx + fw >= p.frameW &&
+                     fy + fh >= p.frameH;
+        if (!whole && p.frameW > 0 && p.frameH > 0) {
+            float dsx = static_cast<float>(p.texW) / p.frameW;
+            float dsy = static_cast<float>(p.texH) / p.frameH;
+            ImVec2 a(pos.x + std::max(0.0f, fx) * dsx,
+                     pos.y + std::max(0.0f, fy) * dsy);
+            ImVec2 b(pos.x + std::min(fx + fw, static_cast<float>(p.frameW)) * dsx,
+                     pos.y + std::min(fy + fh, static_cast<float>(p.frameH)) * dsy);
+            if (b.x > a.x && b.y > a.y)
+                dashedRect(dl, a, b, IM_COL32(255, 210, 60, 255));
+        }
+        if (!p.ok)
+            ImGui::TextDisabled("%s", S(STR_PREVIEW_FAILED));
+    } else {
+        float ph = std::min(static_cast<float>(maxH), paneW * 9.0f / 16.0f);
+        ImGui::Dummy(ImVec2(paneW, ph));
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        dl->AddRectFilled(pos, ImVec2(pos.x + paneW, pos.y + ph),
+                          IM_COL32(38, 38, 42, 255));
+        dl->AddRect(pos, ImVec2(pos.x + paneW, pos.y + ph),
+                    IM_COL32(90, 90, 90, 255));
+        const char* msg =
+            id == 0 ? S(STR_PREVIEW_NONE) : S(STR_PREVIEW_FAILED);
+        ImVec2 ts = ImGui::CalcTextSize(msg);
+        dl->AddText(ImVec2(pos.x + (paneW - ts.x) / 2,
+                           pos.y + (ph - ts.y) / 2),
+                    IM_COL32(160, 160, 160, 255), msg);
+    }
+}
+
 }  // namespace
 
 bool guiParseKey(const GuiState& st, uint8_t& r, uint8_t& g, uint8_t& b) {
@@ -376,6 +569,11 @@ bool guiInit(GLFWwindow* win) {
 }
 
 void guiShutdown() {
+    if (g_previewA.tex)
+        glDeleteTextures(1, &g_previewA.tex);
+    if (g_previewB.tex)
+        glDeleteTextures(1, &g_previewB.tex);
+    g_previewA.tex = g_previewB.tex = 0;
 #ifdef __APPLE__
     ImGui_ImplOpenGL2_Shutdown();
 #else
@@ -444,8 +642,17 @@ void guiDrawFrame(GLFWwindow* win, GuiState& st, const GuiCallbacks& cb) {
         ImGui::TextWrapped("%s", S(STR_A_CLOSE_NOTE));
     } else {
         // ------- selection screen -------
+        // Two columns: the lists and settings on the left, a live
+        // preview of the selected windows on the right.
         if (ImGui::GetTime() - st.lastRefresh > 2.0)
             refreshList(st, cb);
+
+        const float previewW = 456.0f;
+        float leftW =
+            ImGui::GetContentRegionAvail().x - previewW - 12.0f;
+        if (leftW < 420.0f)
+            leftW = 420.0f;  // narrow window: the column scrolls
+        ImGui::BeginChild("leftCol", ImVec2(leftW, 0), false);
 
         ImGui::TextUnformatted(S(STR_SELECT_WINDOWS));
         ImGui::SameLine(ImGui::GetContentRegionAvail().x - 70.0f +
@@ -543,6 +750,21 @@ void guiDrawFrame(GLFWwindow* win, GuiState& st, const GuiCallbacks& cb) {
         if (st.statusId >= 0)
             ImGui::TextWrapped("%s",
                                S(static_cast<GuiStrId>(st.statusId)));
+
+        ImGui::EndChild();
+        ImGui::SameLine();
+        ImGui::BeginChild("previewCol", ImVec2(previewW, 0), false);
+        ImGui::TextUnformatted(S(STR_PREVIEW));
+        const int paneW = 440;
+        updatePreview(g_previewA, true, st.idA, st, cb, paneW, 300);
+        previewPane(g_previewA, "A", titleOf(st, st.idA), st.idA,
+                    st.cropA, static_cast<float>(paneW), 300);
+        ImGui::TextWrapped("%s", S(STR_PREVIEW_NOTE));
+        ImGui::Spacing();
+        updatePreview(g_previewB, false, st.idB, st, cb, paneW, 220);
+        previewPane(g_previewB, "B", titleOf(st, st.idB), st.idB,
+                    st.cropB, static_cast<float>(paneW), 220);
+        ImGui::EndChild();
     }
 
     ImGui::End();

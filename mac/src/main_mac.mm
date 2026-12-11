@@ -158,7 +158,8 @@ int runGuiMode() {
         CGRequestScreenCaptureAccess();
     }
 
-    MacCapture capA, capB;
+    MacCapture capA, capB, prevA, prevB;
+    Frame framePreview;
 
     if (!glfwInit()) {
         std::fprintf(stderr, "glfwInit failed\n");
@@ -167,7 +168,7 @@ int runGuiMode() {
     // No OpenGL version / profile hints, as in CLI mode: the legacy
     // 2.1 context is what both the fixed-function composite and the
     // OpenGL2 ImGui backend are written against.
-    GLFWwindow* gui = glfwCreateWindow(760, 700, "super-imposer " SUPER_IMPOSER_VERSION,
+    GLFWwindow* gui = glfwCreateWindow(1180, 720, "super-imposer " SUPER_IMPOSER_VERSION,
                                        nullptr, nullptr);
     if (!gui) {
         std::fprintf(stderr, "glfwCreateWindow failed\n");
@@ -265,6 +266,25 @@ int runGuiMode() {
     cb.onStop = [&]() {
         stopComposite();
         st.statusId = STR_STATUS_STOPPED;
+    };
+    cb.grabPreview = [&](bool isA, uint64_t id, GuiPreviewFrame& out) {
+        MacCapture& cap = isA ? prevA : prevB;
+        if (cap.windowID() != static_cast<uint32_t>(id) &&
+            !cap.openWindow(static_cast<uint32_t>(id)))
+            return false;
+        if (!cap.grab(framePreview, Crop{0, 0, 0, 0}, false, 0, 0, 0))
+            return false;
+        out.width = framePreview.width;
+        out.height = framePreview.height;
+        out.rgba = framePreview.rgba;
+        // Crops are in points, frames in pixels: report the ratio
+        // so the GUI can place the crop rectangle (2 on Retina).
+        int gx = 0, gy = 0, gw = 0, gh = 0;
+        out.cropScale =
+            (cap.geometry(gx, gy, gw, gh) && gw > 0)
+                ? static_cast<float>(framePreview.width) / gw
+                : 1.0f;
+        return true;
     };
 
     while (!glfwWindowShouldClose(gui)) {

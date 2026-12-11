@@ -22,6 +22,8 @@ super-imposer recreates that experience in software, without modifying any emula
 [ Any other window ] --capture+crop--+    or [ Independent output window ]
 ```
 
+The settings window shows a live preview of the two selected windows while you pick them: for the front source (A), the area that the key color will make transparent is shown as a checkerboard, and the crop rectangle as a dashed yellow frame.
+
 ## Demo
 
 An example composite: a game running in XEiJ (source A) over the demo_earth window (source B), which draws the Earth. The black of source A becomes transparent through the key color.

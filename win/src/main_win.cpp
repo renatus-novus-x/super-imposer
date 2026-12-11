@@ -149,7 +149,7 @@ int runGuiMode() {
         std::fprintf(stderr, "glfwInit failed\n");
         return 1;
     }
-    GLFWwindow* gui = glfwCreateWindow(760, 700, "super-imposer " SUPER_IMPOSER_VERSION,
+    GLFWwindow* gui = glfwCreateWindow(1180, 720, "super-imposer " SUPER_IMPOSER_VERSION,
                                        nullptr, nullptr);
     if (!gui) {
         std::fprintf(stderr, "glfwCreateWindow failed\n");
@@ -163,6 +163,12 @@ int runGuiMode() {
     st.showCaptureMode = true;
     // Compositing state, created by the start action.
     std::unique_ptr<ICapture> capA, capB;
+    // Preview captures for the selection screen, recreated when the
+    // selected window or the capture mode changes.
+    std::unique_ptr<ICapture> prevA, prevB;
+    HWND prevIdA = nullptr, prevIdB = nullptr;
+    int prevModeA = -1, prevModeB = -1;
+    Frame framePreview;
     GLFWwindow* out = nullptr;
     GLuint texA = 0, texB = 0;
     int texAW = 0, texAH = 0, texBW = 0, texBH = 0;
@@ -275,6 +281,31 @@ int runGuiMode() {
     cb.onStop = [&]() {
         stopComposite();
         st.statusId = STR_STATUS_STOPPED;
+    };
+    cb.grabPreview = [&](bool isA, uint64_t id, GuiPreviewFrame& out) {
+        // The preview uses the same backend policy as compositing,
+        // so what the user sees is what will be captured (with
+        // PrintWindow, actively rendering windows may fail here
+        // exactly as they would while compositing).
+        std::unique_ptr<ICapture>& cap = isA ? prevA : prevB;
+        HWND& bound = isA ? prevIdA : prevIdB;
+        int& boundMode = isA ? prevModeA : prevModeB;
+        HWND hwnd =
+            reinterpret_cast<HWND>(static_cast<uintptr_t>(id));
+        if (!cap || bound != hwnd || boundMode != st.captureMode) {
+            cap = makeCaptureForId(hwnd);
+            bound = hwnd;
+            boundMode = st.captureMode;
+            if (!cap)
+                return false;
+        }
+        if (!cap->grab(framePreview, Crop{0, 0, 0, 0}, false, 0, 0, 0))
+            return false;
+        out.width = framePreview.width;
+        out.height = framePreview.height;
+        out.rgba = framePreview.rgba;
+        out.cropScale = 1.0f;
+        return true;
     };
 
     while (!glfwWindowShouldClose(gui)) {

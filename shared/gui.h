@@ -82,7 +82,22 @@ enum GuiStrId {
     STR_STATUS_STOPPED,
     STR_STATUS_OUTPUT_CLOSED,
     STR_SEARCH_HINT,
+    STR_PREVIEW,
+    STR_PREVIEW_NONE,
+    STR_PREVIEW_FAILED,
+    STR_PREVIEW_NOTE,
     GUI_STR_COUNT
+};
+
+// One whole-window frame for the selection-screen preview, RGBA,
+// uncropped and without keying. cropScale converts crop-rectangle
+// coordinates to frame pixels (1.0 except on macOS, where crops are
+// in points and frames in pixels).
+struct GuiPreviewFrame {
+    int width = 0;
+    int height = 0;
+    std::vector<uint8_t> rgba;  // width * height * 4 bytes
+    float cropScale = 1.0f;
 };
 
 struct GuiState {
@@ -117,6 +132,13 @@ struct GuiCallbacks {
     std::function<void()> onStart;
     // Stop compositing and return to the selection screen.
     std::function<void()> onStop;
+    // Grab the whole window `id` for the selection-screen preview
+    // (isA tells which source it is, so the platform can keep one
+    // capture object per source). Called at most ~15 times a second
+    // per source while the selection screen is shown. May be left
+    // empty, in which case the preview panes show a placeholder.
+    std::function<bool(bool isA, uint64_t id, GuiPreviewFrame& out)>
+        grabPreview;
 };
 
 // Initialize Dear ImGui on the given GLFW window (its OpenGL context
