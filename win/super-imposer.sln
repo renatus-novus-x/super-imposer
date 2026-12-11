@@ -7,6 +7,8 @@ Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "super-imposer", "super-impo
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "test_source_win", "test_source_win.vcxproj", "{630DA7E1-BAE0-4B3E-AD63-CB5E1890DE4C}"
 EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "demo_earth_win", "demo_earth_win.vcxproj", "{D0B3D862-F13A-4C50-9432-653A4E252642}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|x64 = Debug|x64
@@ -21,6 +23,10 @@ Global
 		{630DA7E1-BAE0-4B3E-AD63-CB5E1890DE4C}.Debug|x64.Build.0 = Debug|x64
 		{630DA7E1-BAE0-4B3E-AD63-CB5E1890DE4C}.Release|x64.ActiveCfg = Release|x64
 		{630DA7E1-BAE0-4B3E-AD63-CB5E1890DE4C}.Release|x64.Build.0 = Release|x64
+		{D0B3D862-F13A-4C50-9432-653A4E252642}.Debug|x64.ActiveCfg = Debug|x64
+		{D0B3D862-F13A-4C50-9432-653A4E252642}.Debug|x64.Build.0 = Debug|x64
+		{D0B3D862-F13A-4C50-9432-653A4E252642}.Release|x64.ActiveCfg = Release|x64
+		{D0B3D862-F13A-4C50-9432-653A4E252642}.Release|x64.Build.0 = Release|x64
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

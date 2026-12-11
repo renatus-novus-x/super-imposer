@@ -30,7 +30,7 @@ LIBDIRS   = -L$(GLFW_PREFIX)/lib
 FRAMEWORKS = -framework Cocoa -framework CoreGraphics \
              -framework CoreFoundation -framework OpenGL
 
-all: super-imposer-mac test_source_mac
+all: super-imposer-mac test_source_mac demo_earth_mac
 
 # Dear ImGui (vendored in ../third_party/imgui) is used only by the
 # settings window of the GUI mode; see ../shared/gui.cpp. The macOS
@@ -53,7 +53,16 @@ test_source_mac: tools/test_source_mac.mm
 	$(CXX) $(CXXFLAGS) tools/test_source_mac.mm \
 	    -o $@ -framework Cocoa
 
+# Demo source: the Earth from space, fixed-function OpenGL only
+# (legacy context, like the composite output).  Textures are copied
+# next to the executable (assets/).
+demo_earth_mac: ../tools/demo_earth.cpp ../tools/stb_image.h
+	$(CXX) $(CXXFLAGS) $(INCLUDES) -I../tools ../tools/demo_earth.cpp \
+	    -o $@ $(LIBDIRS) -lglfw -framework OpenGL
+	cp -r ../tools/assets assets
+
 clean:
-	rm -f super-imposer-mac test_source_mac
+	rm -f super-imposer-mac test_source_mac demo_earth_mac
+	rm -rf assets
 
 .PHONY: all clean

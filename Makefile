@@ -13,7 +13,7 @@ LIBDIRS   = -L$(GLFW_PREFIX)/usr/lib/x86_64-linux-gnu \
             -Wl,-rpath,$(GLFW_PREFIX)/usr/lib/x86_64-linux-gnu \
             -L$(XCOMP_PREFIX)/usr/lib/x86_64-linux-gnu
 
-all: super-imposer test_source
+all: super-imposer test_source demo_earth
 
 # Dear ImGui (vendored in third_party/imgui) is used only by the
 # settings window of the GUI mode; see shared/gui.cpp.
@@ -33,7 +33,23 @@ super-imposer: src/main.cpp src/capture_x11.cpp src/capture_x11.h \
 test_source: tools/test_source.cpp
 	$(CXX) $(CXXFLAGS) tools/test_source.cpp -o $@ -lX11
 
+# Demo source: the Earth from space, fixed-function OpenGL only.
+# Textures are copied next to the executable (assets/).
+# GLU (headers + library) is taken from the persistent freeglut
+# prefix in this VM when present; on a machine with system GL/GLU
+# development packages the extra paths are simply unused.
+GLU_PREFIX ?= $(HOME)/workspace/tools/freeglut
+demo_earth: tools/demo_earth.cpp tools/stb_image.h
+	$(CXX) $(CXXFLAGS) $(INCLUDES) -I$(GLU_PREFIX)/usr/include -Itools \
+	    tools/demo_earth.cpp \
+	    -o $@ $(LIBDIRS) \
+	    -L$(GLU_PREFIX)/usr/lib/x86_64-linux-gnu \
+	    -Wl,-rpath,$(GLU_PREFIX)/usr/lib/x86_64-linux-gnu \
+	    -lglfw -lGL -lGLU
+	cp -r tools/assets assets
+
 clean:
-	rm -f super-imposer test_source
+	rm -f super-imposer test_source demo_earth
+	rm -rf assets
 
 .PHONY: all clean

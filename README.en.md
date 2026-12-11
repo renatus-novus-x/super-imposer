@@ -22,6 +22,16 @@ super-imposer recreates that experience in software, without modifying any emula
 [ Any other window ] --capture+crop--+    or [ Independent output window ]
 ```
 
+## Demo
+
+An example composite: a game running in XEiJ (source A) over the demo_earth window (source B), which draws the Earth. The black of source A becomes transparent through the key color.
+
+![Composite](docs/images/demo-composite.gif)
+
+| Source A (front) | Source B (back) |
+|---|---|
+| ![Source A](docs/images/demo-source-a.gif) | ![Source B](docs/images/demo-source-b.gif) |
+
 ## Intended use
 
 - Source A: an X68000 emulator such as XEiJ, WebX68k, or XM6 TypeG; MSX emulators such as openMSX also work, because any window can be a source.
@@ -35,8 +45,9 @@ super-imposer recreates that experience in software, without modifying any emula
 Dependencies (Debian/Ubuntu package names): `libglfw3-dev libxcomposite-dev libx11-dev libxext-dev libgl1-mesa-dev`
 
 ```sh
-make GLFW_PREFIX=/usr XCOMP_PREFIX=/usr   # -> super-imposer / test_source
+make GLFW_PREFIX=/usr XCOMP_PREFIX=/usr   # -> super-imposer / test_source / demo_earth
 ./test_source &                            # test windows A and B (one program draws both)
+./demo_earth &                             # demo window: the Earth from space (fixed-pipeline OpenGL)
 ./super-imposer                            # attached overlay (default)
 ```
 
@@ -46,7 +57,7 @@ A Visual Studio 2022 solution is in `win/`. Extract the official GLFW binary pac
 
 ```bat
 msbuild win\super-imposer.sln /p:Configuration=Release /p:Platform=x64
-    -> win\x64\Release\super-imposer.exe / test_source_win.exe
+    -> win\x64\Release\super-imposer.exe / test_source_win.exe / demo_earth_win.exe
 ```
 
 The GLFW location can be changed via `GLFW_DIR` in `win/Directory.Build.props`. A MinGW cross-build file (`win/Makefile.mingw`) is also provided.
@@ -54,6 +65,7 @@ The GLFW location can be changed via `GLFW_DIR` in `win/Directory.Build.props`. 
 ```bat
 test_source_win.exe A
 test_source_win.exe B
+demo_earth_win.exe
 super-imposer.exe
 ```
 
@@ -61,9 +73,10 @@ super-imposer.exe
 
 ```sh
 brew install glfw
-make -C mac                 # -> mac/super-imposer-mac / mac/test_source_mac
+make -C mac                 # -> mac/super-imposer-mac / mac/test_source_mac / mac/demo_earth_mac
 ./mac/test_source_mac A &
 ./mac/test_source_mac B &
+./mac/demo_earth_mac &      # demo window: the Earth from space (fixed-pipeline OpenGL)
 ./mac/super-imposer-mac     # Screen Recording permission is required
 ```
 

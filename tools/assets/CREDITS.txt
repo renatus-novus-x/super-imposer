@@ -1,0 +1,12 @@
+Textures used by demo_earth (in this folder):
+
+  earth_day.jpg     Earth daytime map, 2048x1024
+  earth_night.jpg   Earth night lights map, 2048x1024
+  earth_clouds.jpg  Earth cloud map, 2048x1024
+
+Source: Solar System Scope, https://www.solarsystemscope.com/textures/
+License: Creative Commons Attribution 4.0 International (CC BY 4.0),
+https://creativecommons.org/licenses/by/4.0/
+The textures are based on data from NASA's Visible Earth / Blue Marble
+archives (public domain source imagery), processed and distributed by
+Solar System Scope.

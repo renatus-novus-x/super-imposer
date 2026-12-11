@@ -22,6 +22,16 @@ super-imposer は、エミュレータに一切手を入れず、この体験を
 [ もう1つの窓     ] --取り込み+切り取り--+    または [ 独立出力ウィンドウ ]
 ```
 
+## デモ
+
+XEiJ 上のゲーム画面（ソースA）を、地球を描くデモ窓 demo_earth（ソースB）の上に重ねた合成例です。ソースAの黒がキー色で透明になります。
+
+![合成結果](docs/images/demo-composite.gif)
+
+| ソースA（前面） | ソースB（背面） |
+|---|---|
+| ![ソースA](docs/images/demo-source-a.gif) | ![ソースB](docs/images/demo-source-b.gif) |
+
 ## 想定する使い方
 
 - ソースA：XEiJ、WebX68k、XM6 TypeG などの X68000 エミュレータ。どんな窓でもソースにできるため、openMSX などの MSX エミュレータでも使えます。
@@ -35,8 +45,9 @@ super-imposer は、エミュレータに一切手を入れず、この体験を
 依存パッケージ（Debian/Ubuntu の例）：`libglfw3-dev libxcomposite-dev libx11-dev libxext-dev libgl1-mesa-dev`
 
 ```sh
-make GLFW_PREFIX=/usr XCOMP_PREFIX=/usr   # -> super-imposer / test_source
+make GLFW_PREFIX=/usr XCOMP_PREFIX=/usr   # -> super-imposer / test_source / demo_earth
 ./test_source &                            # テスト窓A・B（1つのプログラムで両方）
+./demo_earth &                             # デモ窓：宇宙から見た地球（固定パイプライン OpenGL）
 ./super-imposer                            # 貼り付きオーバーレイ（既定）
 ```
 
@@ -46,7 +57,7 @@ Visual Studio 2022 用のソリューションが `win/` にあります。GLFW 
 
 ```bat
 msbuild win\super-imposer.sln /p:Configuration=Release /p:Platform=x64
-    -> win\x64\Release\super-imposer.exe / test_source_win.exe
+    -> win\x64\Release\super-imposer.exe / test_source_win.exe / demo_earth_win.exe
 ```
 
 GLFW の場所は `win/Directory.Build.props` の `GLFW_DIR` で変更できます。MinGW でのクロスコンパイル用に `win/Makefile.mingw` もあります。
@@ -54,6 +65,7 @@ GLFW の場所は `win/Directory.Build.props` の `GLFW_DIR` で変更できま�
 ```bat
 test_source_win.exe A
 test_source_win.exe B
+demo_earth_win.exe
 super-imposer.exe
 ```
 
@@ -61,9 +73,10 @@ super-imposer.exe
 
 ```sh
 brew install glfw
-make -C mac                 # -> mac/super-imposer-mac / mac/test_source_mac
+make -C mac                 # -> mac/super-imposer-mac / mac/test_source_mac / mac/demo_earth_mac
 ./mac/test_source_mac A &
 ./mac/test_source_mac B &
+./mac/demo_earth_mac &      # デモ窓：宇宙から見た地球（固定パイプライン OpenGL）
 ./mac/super-imposer-mac     # 画面収録の許可が必要
 ```
 
