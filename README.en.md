@@ -2,9 +2,11 @@
 
 [日本語](README.md) | [English](README.en.md)
 
+![super-imposer](docs/images/teaser.png)
+
 Superimpose two windows into one: captures an emulator window and any other app window, crops each to its picture area, and composites them with color-key transparency — a software take on the X68000's superimpose display.
 
-> **Status:** Minimal prototypes for all three platforms — Linux (X11), Windows, and macOS — are implemented and verified on real machines. GitHub Actions builds all three platforms, and per-platform zips are available from [Releases](https://github.com/renatus-novus-x/super-imposer/releases) (v0.1.5; the macOS build is a universal binary for arm64 and x86_64). Windows capture switched to Windows Graphics Capture in v0.1.1 (see below). Parts of the specification that are not implemented yet are listed under "Prototype scope".
+> **Status:** All three platforms — Linux (X11), Windows, and macOS — are implemented and verified on real machines. Started without arguments, the program opens a settings GUI where the front and back windows are picked from a list with a live preview of both. A demo Earth window (demo_earth) is included as a ready-made back layer. GitHub Actions builds all three platforms, and per-platform zips are available from [Releases](https://github.com/renatus-novus-x/super-imposer/releases) (latest release v0.1.6; the macOS build is a universal binary for arm64 and x86_64). Parts of the specification that are not implemented yet are listed under "Prototype scope".
 
 ## Overview
 
@@ -38,7 +40,7 @@ An example composite: a game running in XEiJ (source A) over the demo_earth wind
 
 - Source A: an X68000 emulator such as XEiJ, WebX68k, or XM6 TypeG; MSX emulators such as openMSX also work, because any window can be a source.
 - Source B: any application window — a video player, a camera preview, a browser, another emulator, and so on.
-- Typical setup: the external picture fills the output, and the emulator picture is drawn on top with its key color made transparent, like the original superimpose display. The layer order can also be swapped.
+- Typical setup: the external picture fills the output, and the emulator picture is drawn on top with its key color made transparent, like the original superimpose display.
 
 ## Building and running
 
@@ -84,7 +86,7 @@ make -C mac                 # -> mac/super-imposer-mac / mac/test_source_mac / m
 
 ### GUI mode (no arguments)
 
-Started without arguments, the program opens a settings GUI: pick sources A and B from a list of open windows and press the start button to begin compositing. Each list has a search field that filters windows by title or process name. Settings such as the crop rectangles, the key color, and the display mode live under an "Advanced" header and stay hidden until opened. The settings window stays open while compositing, and its stop button returns to the selection screen. Giving any argument at all keeps the classic behavior of compositing immediately (table below). The GUI is bilingual (Japanese / English), switchable from the "Language" menu at the top; the initial language follows the OS display language. The settings window's title and the right end of its menu bar show the version, so the running build can always be identified (the command line prints it too, with `--version`). The Japanese font (M PLUS 1p, SIL Open Font License 1.1) is embedded in the program, so no font file needs to be installed.
+Started without arguments, the program opens a settings GUI: pick the front and back windows from a list of open windows and press the start button to begin compositing. Each list has a search field that filters windows by title or process name, and the right side shows a live preview of the two selected windows with the crop rectangle as a dashed yellow frame. Settings such as the crop rectangles, the key color, and the display mode live under an "Advanced" header and stay hidden until opened; a checkbox there can also show the front window's keyed-out area as a checkerboard (off by default). The settings window stays open while compositing, and its stop button returns to the selection screen. Giving any argument at all keeps the classic behavior of compositing immediately (table below). The GUI is bilingual (Japanese / English), switchable from the "Language" menu at the top; the initial language follows the OS display language. The settings window's title and the right end of its menu bar show the version, so the running build can always be identified (the command line prints it too, with `--version`). The Japanese font (M PLUS 1p, SIL Open Font License 1.1) is embedded in the program, so no font file needs to be installed.
 
 ### Command-line options (all platforms)
 
@@ -98,11 +100,12 @@ Started without arguments, the program opens a settings GUI: pick sources A and 
 | `--version` | Print the version and build date/time, then exit | — |
 | `--help` | Print usage, then exit | — |
 
-## Verification status (2026-11-25)
+## Verification status (2026-12-12)
 
 - **Linux**: composited XEiJ (Human68k 3.02) as source A over a test video, with the black background showing the video through it; recorded on video. Keyboard input to the guest also passed through the overlay.
 - **Windows**: on a real Windows 10 machine with the Visual Studio 2022 build, verified the overlay composite with the test windows and that it follows source A when it moves. Field testing then found that with real emulators (XEiJ+t, XM6) the PrintWindow capture strobes black violently in overlay mode (it does not happen in the independent-window mode: the screen-reading fallback path feeds the overlay's own output back into the capture). v0.1.1 switches capture to Windows Graphics Capture, which reads the window's composited surface directly without asking the window to redraw, and removes the screen-reading fallback from the PrintWindow backend. That build is field-verified: flicker-free compositing in the attached overlay against both XEiJ+t and XM6 (both have black backgrounds, so the key color was black; from v0.1.3 black is the default). In v0.1.5 the source-A exit check was widened: an application that only hides its window when its close button is clicked (XEiJ) now also ends the composite, because the window becoming invisible counts as closed (field-verified with both XM6 TypeG and XEiJ).
 - **macOS**: on a real Mac mini (macOS 14), composited pix68k running ChoRenSha 68k (key color: black) and recorded it on video. In v0.1.5, a speckle problem — pure black lifted slightly on the capture side, so keying left black noise behind — was fixed by avoiding the color-space conversion and allowing a small tolerance in the key comparison; field-verified.
+- **Settings GUI live preview** (2026-12-11): verified on Linux and on a real Windows machine — front/back previews, the checkerboard toggle, and the crop frame. On macOS only the build is verified; the preview has not been run there yet.
 - Not yet verified: click-through and focus behavior in the field, fullscreen and separate Spaces (macOS), and the Retina path.
 
 ## Specification
@@ -177,7 +180,7 @@ The compositing, cropping, and settings code is shared C++ code. Only the window
 
 ## Prototype scope
 
-The current minimal prototype implements capture, numeric cropping, color-key compositing (exact match; on macOS a small tolerance absorbs the capture side's lift of pure black), the attached overlay and the independent output window, following source A when it moves, and a settings GUI (opened when started without arguments: pick windows from a list, set crops and the key color, start/stop). Not implemented yet:
+The current prototype implements capture, numeric cropping, color-key compositing (exact match; on macOS a small tolerance absorbs the capture side's lift of pure black), the attached overlay and the independent output window, following source A when it moves, a settings GUI (opened when started without arguments: pick windows from searchable lists with a live preview of both, set crops and the key color, start/stop), and the demo_earth back-layer window (4:3, adjustable brightness). Not implemented yet:
 
 - Automatic picture-area detection (including per-emulator profiles)
 - Settings persistence and a tray icon
