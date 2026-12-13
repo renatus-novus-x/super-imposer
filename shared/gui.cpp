@@ -67,6 +67,9 @@ const char* const kStrJa[GUI_STR_COUNT] = {
     "マゼンタ",
     "6桁の16進数で入力してください",
     "表示",
+    "アスペクト比",
+    "黒帯（既定）",
+    "引き伸ばし",
     "貼り付きオーバーレイ",
     "独立ウィンドウ",
     "取り込み",
@@ -116,6 +119,9 @@ const char* const kStrEn[GUI_STR_COUNT] = {
     "Magenta",
     "Enter 6 hex digits",
     "Display",
+    "Aspect",
+    "Black bars (default)",
+    "Stretch",
     "Attached overlay",
     "Independent window",
     "Capture",
@@ -1079,6 +1085,12 @@ void guiDrawFrame(GLFWwindow* win, GuiState& st, const GuiCallbacks& cb) {
             ImGui::SameLine();
             ImGui::RadioButton(S(STR_WINDOW_MODE), &st.displayMode, 1);
 
+            ImGui::TextUnformatted(S(STR_ASPECT));
+            ImGui::SameLine(150.0f);
+            ImGui::RadioButton(S(STR_ASPECT_FIT), &st.aspectMode, 0);
+            ImGui::SameLine();
+            ImGui::RadioButton(S(STR_ASPECT_STRETCH), &st.aspectMode, 1);
+
             if (st.showCaptureMode) {
                 ImGui::TextUnformatted(S(STR_CAPTURE));
                 ImGui::SameLine(150.0f);
@@ -1130,22 +1142,22 @@ void guiDrawFrame(GLFWwindow* win, GuiState& st, const GuiCallbacks& cb) {
             (st.profileIdA != st.idA ||
              st.profileWA != g_previewA.frameW ||
              st.profileHA != g_previewA.frameH) &&
+            g_previewFrame.width == g_previewA.frameW &&
+            g_previewFrame.height == g_previewA.frameH &&
             (xeijProfileCrop(titleOf(st, st.idA), g_previewFrame.rgba,
                              g_previewA.frameW,
                              g_previewA.frameH, g_previewA.cropScale,
                              st.cropA) ||
-             (g_previewFrame.width == g_previewA.frameW &&
-              g_previewFrame.height == g_previewA.frameH &&
-              webx68kProfileCrop(titleOf(st, st.idA),
+             webx68kProfileCrop(titleOf(st, st.idA),
                                 g_previewFrame.rgba,
                                 g_previewA.frameW, g_previewA.frameH,
                                 g_previewA.cropScale, st.cropA) ||
-              otherEmulatorProfileCrop(titleOf(st, st.idA),
-                                       g_previewFrame.rgba,
-                                       g_previewA.frameW,
-                                       g_previewA.frameH,
-                                       g_previewA.cropScale,
-                                       st.cropA)))) {
+             otherEmulatorProfileCrop(titleOf(st, st.idA),
+                                      g_previewFrame.rgba,
+                                      g_previewA.frameW,
+                                      g_previewA.frameH,
+                                      g_previewA.cropScale,
+                                      st.cropA))) {
             st.profileIdA = st.idA;
             st.profileWA = g_previewA.frameW;
             st.profileHA = g_previewA.frameH;
@@ -1161,22 +1173,22 @@ void guiDrawFrame(GLFWwindow* win, GuiState& st, const GuiCallbacks& cb) {
             (st.profileIdB != st.idB ||
              st.profileWB != g_previewB.frameW ||
              st.profileHB != g_previewB.frameH) &&
+            g_previewFrame.width == g_previewB.frameW &&
+            g_previewFrame.height == g_previewB.frameH &&
             (xeijProfileCrop(titleOf(st, st.idB), g_previewFrame.rgba,
                              g_previewB.frameW,
                              g_previewB.frameH, g_previewB.cropScale,
                              st.cropB) ||
-             (g_previewFrame.width == g_previewB.frameW &&
-              g_previewFrame.height == g_previewB.frameH &&
-              webx68kProfileCrop(titleOf(st, st.idB),
+             webx68kProfileCrop(titleOf(st, st.idB),
                                 g_previewFrame.rgba,
                                 g_previewB.frameW, g_previewB.frameH,
                                 g_previewB.cropScale, st.cropB) ||
-              otherEmulatorProfileCrop(titleOf(st, st.idB),
-                                       g_previewFrame.rgba,
-                                       g_previewB.frameW,
-                                       g_previewB.frameH,
-                                       g_previewB.cropScale,
-                                       st.cropB)))) {
+             otherEmulatorProfileCrop(titleOf(st, st.idB),
+                                      g_previewFrame.rgba,
+                                      g_previewB.frameW,
+                                      g_previewB.frameH,
+                                      g_previewB.cropScale,
+                                      st.cropB))) {
             st.profileIdB = st.idB;
             st.profileWB = g_previewB.frameW;
             st.profileHB = g_previewB.frameH;

@@ -60,6 +60,9 @@ enum GuiStrId {
     STR_KEY_MAGENTA,
     STR_KEY_INVALID,
     STR_DISPLAY,
+    STR_ASPECT,
+    STR_ASPECT_FIT,
+    STR_ASPECT_STRETCH,
     STR_OVERLAY,
     STR_WINDOW_MODE,
     STR_CAPTURE,
@@ -125,6 +128,7 @@ struct GuiState {
                                   // the checkerboard reads as damage
                                   // to the picture, not as keying)
     int displayMode = 0;          // 0 = attached overlay, 1 = window
+    int aspectMode = 0;           // 0 = fit (black bars), 1 = stretch
     int captureMode = 0;          // 0 = auto, 1 = Graphics Capture,
                                   // 2 = PrintWindow (Windows only)
     bool showCaptureMode = false;

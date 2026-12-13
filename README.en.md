@@ -101,9 +101,21 @@ Started without arguments, the program opens a settings GUI: pick the front and 
 | `--crop-a X,Y,W,H` / `--crop-b X,Y,W,H` | Crop rectangle (offset from the client top-left, plus size; W/H of 0 means "to the edge") | A: top 28 excluded; B: whole window |
 | `--key RRGGBB` | Key color (made transparent in the front layer) | `000000` (black) |
 | `--window` | Use the independent output window instead of the attached overlay | overlay |
+| `--aspect fit\|stretch` | How to scale when resolutions/aspect ratios differ: `fit` keeps the aspect with black bars, `stretch` fills by changing it | `fit` |
 | `--capture auto\|wgc\|print` (Windows only) | Capture backend: `wgc` = Windows Graphics Capture, `print` = PrintWindow, `auto` = try wgc, fall back to print | `auto` |
 | `--version` | Print the version and build date/time, then exit | — |
 | `--help` | Print usage, then exit | — |
+
+### Matching resolutions and aspect ratios
+
+When the foreground and background resolutions differ, both layers are scaled to the output size. How differing aspect ratios are handled can be chosen in the settings GUI (Advanced → Aspect) or with the `--aspect` option.
+
+![fit vs stretch](docs/images/aspect.png)
+
+- **`fit` (default, black bars)**: scales to the largest size that fits the output while keeping the aspect ratio, centered. The leftover area shows the background, or black bars when there is no background (it was closed). The background layer itself is cropped and scaled to fill the output, so normally you see the background there rather than black. The picture is never distorted, so this is the recommended choice.
+- **`stretch`**: fills the output by changing the aspect ratio. No margins, but the picture looks wider or taller than it should.
+
+With the attached overlay the output size equals the foreground crop size, so the foreground is always 1:1; this setting mainly matters when resizing the independent output window, and for how the background is matched.
 
 ## Specification and development status
 
