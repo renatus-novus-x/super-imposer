@@ -1,4 +1,4 @@
-# super-imposer
+# <img src="docs/images/icon.png" width="48" align="absmiddle" alt=""> super-imposer
 
 [日本語](README.md) | [English](README.en.md)
 
@@ -213,3 +213,10 @@ make -C mac                 # -> mac/super-imposer-mac / mac/test_source_mac / m
 2. ~~単一プラットフォームのプロトタイプ：取り込み、切り取り、キー色合成、全面合成の貼り付きオーバーレイ~~ ― Linux で完了し、Windows／macOS へ展開、3プラットフォームとも実機確認と CI ビルドまで完了
 3. 製品版の取り込みバックエンドへの置き換え（Windows Graphics Capture は完了。ScreenCaptureKit、Wayland のポータル）
 4. 仕上げ：設定の保存、整数倍拡大、自動検出と設定窓、そして先の入力の選択肢（コントロールモード）
+
+## アイコンのクレジット
+
+アプリアイコンの地球は、[Solar System Scope](https://www.solarsystemscope.com/textures/) の
+地球テクスチャ（昼・夜・雲）を加工したものです。元のテクスチャは
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) で提供されています。
+球への投影、光の計算、色調整、切り抜きを行い、独自の窓枠とドット絵を重ねています。

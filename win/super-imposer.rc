@@ -1,0 +1,4 @@
+// Application icon.
+// GLFW loads the icon resource named GLFW_ICON for every window it
+// creates, and Explorer uses the same resource for the .exe file.
+GLFW_ICON ICON "super-imposer.ico"

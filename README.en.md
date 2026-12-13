@@ -1,4 +1,4 @@
-# super-imposer
+# <img src="docs/images/icon.png" width="48" align="absmiddle" alt=""> super-imposer
 
 [日本語](README.md) | [English](README.en.md)
 
@@ -213,3 +213,11 @@ These are excluded from version 1 but should not be designed out; they may be ad
 2. ~~A single-platform prototype: capture, crop, color-key composite, attached overlay drawing the full composite.~~ — done on Linux, then ported to Windows and macOS; all three are verified on real machines and built in CI
 3. Replace the capture backends with the product ones (Windows Graphics Capture done; ScreenCaptureKit, the Wayland portal).
 4. Refinements: settings persistence, integer scaling, automatic detection and a settings window, and the later input option above (control mode).
+
+## Icon credits
+
+The globe in the application icon is adapted from the Earth day, night and cloud
+textures by [Solar System Scope](https://www.solarsystemscope.com/textures/),
+licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+Changes: projected onto a sphere, relit, colour-adjusted, cropped, and combined
+with original window frames and pixel art.

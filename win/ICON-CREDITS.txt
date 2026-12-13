@@ -1,0 +1,8 @@
+The globe in these icons is an adapted work based on the Earth day, night
+and cloud maps by Solar System Scope.
+
+Source:  https://www.solarsystemscope.com/textures/
+License: Creative Commons Attribution 4.0 International (CC BY 4.0)
+         https://creativecommons.org/licenses/by/4.0/
+Changes: projected onto a sphere, relit, colour-adjusted, cropped and
+         combined with original window frames and pixel art.
