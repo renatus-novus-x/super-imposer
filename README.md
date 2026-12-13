@@ -2,6 +2,8 @@
 
 [日本語](README.md) | [English](README.en.md)
 
+[![super-imposer (Linux)](https://github.com/renatus-novus-x/super-imposer/actions/workflows/build-linux.yml/badge.svg?branch=main)](https://github.com/renatus-novus-x/super-imposer/actions/workflows/build-linux.yml) [![super-imposer (Windows)](https://github.com/renatus-novus-x/super-imposer/actions/workflows/build-windows.yml/badge.svg?branch=main)](https://github.com/renatus-novus-x/super-imposer/actions/workflows/build-windows.yml) [![super-imposer (macOS)](https://github.com/renatus-novus-x/super-imposer/actions/workflows/build-macos.yml/badge.svg?branch=main)](https://github.com/renatus-novus-x/super-imposer/actions/workflows/build-macos.yml)
+
 ![super-imposer](docs/images/teaser.png)
 
 2つのウィンドウを1つに重ねる：エミュレータのウィンドウともう1つのアプリのウィンドウを取り込み、それぞれ描画部分だけを切り取り、キー色の透明化で合成します。X68000 のスーパーインポーズ表示をソフトウェアで再現する試みです。

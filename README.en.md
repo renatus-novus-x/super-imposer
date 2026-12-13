@@ -2,6 +2,8 @@
 
 [日本語](README.md) | [English](README.en.md)
 
+[![super-imposer (Linux)](https://github.com/renatus-novus-x/super-imposer/actions/workflows/build-linux.yml/badge.svg?branch=main)](https://github.com/renatus-novus-x/super-imposer/actions/workflows/build-linux.yml) [![super-imposer (Windows)](https://github.com/renatus-novus-x/super-imposer/actions/workflows/build-windows.yml/badge.svg?branch=main)](https://github.com/renatus-novus-x/super-imposer/actions/workflows/build-windows.yml) [![super-imposer (macOS)](https://github.com/renatus-novus-x/super-imposer/actions/workflows/build-macos.yml/badge.svg?branch=main)](https://github.com/renatus-novus-x/super-imposer/actions/workflows/build-macos.yml)
+
 ![super-imposer](docs/images/teaser.png)
 
 Superimpose two windows into one: captures an emulator window and any other app window, crops each to its picture area, and composites them with color-key transparency — a software take on the X68000's superimpose display.

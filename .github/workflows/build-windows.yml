@@ -1,0 +1,26 @@
+name: super-imposer (Windows)
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download GLFW binary package
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri "https://github.com/glfw/glfw/releases/download/3.3.10/glfw-3.3.10.bin.WIN64.zip" -OutFile glfw.zip
+          Expand-Archive glfw.zip -DestinationPath win
+      - uses: microsoft/setup-msbuild@v2
+      - name: Build (Visual Studio, Release x64)
+        run: msbuild win\super-imposer.sln /p:Configuration=Release /p:Platform=x64 /m /nologo
+      - uses: actions/upload-artifact@v4
+        with:
+          name: super-imposer-windows
+          path: |
+            win/x64/Release/super-imposer.exe
+            win/x64/Release/test_source_win.exe
