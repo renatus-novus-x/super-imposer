@@ -96,9 +96,9 @@ const char* const kStrJa[GUI_STR_COUNT] = {
     "プレビュー",
     "未選択",
     "取得できません",
-    "市松＝抜き色で透明になる部分、黄色枠＝切り取り範囲",
+    "市松＝抜き色で透明になる部分、黄色枠＝切り取り範囲。プレビューをドラッグで切り取り指定、ダブルクリックで全体に戻ります",
     "プレビューで抜き色を市松表示",
-    "黄色枠＝切り取り範囲（抜き色の市松表示は詳細設定で有効化できます）",
+    "黄色枠＝切り取り範囲。プレビューをドラッグで切り取り指定、ダブルクリックで全体に戻ります（抜き色の市松表示は詳細設定で有効化できます）",
 };
 
 const char* const kStrEn[GUI_STR_COUNT] = {
@@ -149,10 +149,11 @@ const char* const kStrEn[GUI_STR_COUNT] = {
     "Preview",
     "Not selected",
     "Could not capture",
-    "Checkerboard: keyed-out area. Yellow frame: crop area.",
+    "Checkerboard: keyed-out area. Yellow frame: crop area. Drag on a preview to set the crop; double-click resets to the whole window.",
     "Show keyed area as checkerboard in preview",
-    "Yellow frame: crop area. (The keyed-area checkerboard can be "
-    "enabled under Advanced settings.)",
+    "Yellow frame: crop area. Drag on a preview to set the crop; "
+    "double-click resets to the whole window. (The keyed-area "
+    "checkerboard can be enabled under Advanced settings.)",
 };
 
 // The table of the language currently being drawn; set at the top of
@@ -699,6 +700,151 @@ bool otherEmulatorProfileCrop(const std::string& title,
     return setOut(0, top, frameW, frameH - top - bottom);
 }
 
+
+// Video-site profile (YouTube and similar): find just the video
+// picture inside a browser window, so it can sit behind the
+// Human68k screen like a television. The player is the largest
+// rectangle that differs from the page background; letterbox
+// bars inside it are trimmed. Approximate by design: the user
+// can drag on the preview to correct it.
+bool videoProfileCrop(const std::string& title,
+                      const std::vector<uint8_t>& rgba, int frameW,
+                      int frameH, float cropScale, int out[4]) {
+    static const char* kSites[] = {
+        "YouTube", "Vimeo", "Twitch", "Netflix", "Prime Video",
+        "Hulu", "TVer", "ABEMA", "\xe3\x83\x8b\xe3\x82\xb3\xe3\x83\x8b\xe3\x82\xb3",
+    };
+    bool site = false;
+    for (const char* s : kSites)
+        if (title.find(s) != std::string::npos)
+            site = true;
+    if (!site || frameW < 480 || frameH < 320 || cropScale <= 0.0f ||
+        rgba.size() < static_cast<size_t>(frameW) * frameH * 4)
+        return false;
+    auto px = [&](int x, int y) -> const uint8_t* {
+        return &rgba[(static_cast<size_t>(y) * frameW + x) * 4];
+    };
+    // Page background: majority color of the four corners and the
+    // midpoints of the left/right edges (video rarely touches all).
+    int samples[6][3];
+    const int sx[6] = {2, frameW - 3, 2, frameW - 3, 2, frameW - 3};
+    const int sy[6] = {2, 2, frameH - 3, frameH - 3,
+                       frameH / 2, frameH / 2};
+    for (int i = 0; i < 6; ++i) {
+        const uint8_t* p = px(sx[i], sy[i]);
+        samples[i][0] = p[0];
+        samples[i][1] = p[1];
+        samples[i][2] = p[2];
+    }
+    int bg[3] = {samples[0][0], samples[0][1], samples[0][2]};
+    int bgVotes = 0;
+    for (int i = 0; i < 6; ++i) {
+        int votes = 0;
+        for (int j = 0; j < 6; ++j)
+            if (std::abs(samples[i][0] - samples[j][0]) < 24 &&
+                std::abs(samples[i][1] - samples[j][1]) < 24 &&
+                std::abs(samples[i][2] - samples[j][2]) < 24)
+                ++votes;
+        if (votes > bgVotes) {
+            bgVotes = votes;
+            bg[0] = samples[i][0];
+            bg[1] = samples[i][1];
+            bg[2] = samples[i][2];
+        }
+    }
+    if (bgVotes < 3)
+        return false;
+    auto isBg = [&](const uint8_t* p) {
+        return std::abs(p[0] - bg[0]) < 24 &&
+               std::abs(p[1] - bg[1]) < 24 &&
+               std::abs(p[2] - bg[2]) < 24;
+    };
+    // Rows mostly covered by non-background form content bands;
+    // the player band is the tallest. Browser chrome, titles and
+    // comment text form thinner bands.
+    auto rowContent = [&](int y) {
+        int n = 0, hit = 0;
+        for (int x = 0; x < frameW; x += 4) {
+            ++n;
+            if (!isBg(px(x, y)))
+                ++hit;
+        }
+        return hit * 5 >= n * 2;  // >= 40% non-background
+    };
+    int bestTop = -1, bestBottom = -1, y = 0;
+    while (y < frameH) {
+        while (y < frameH && !rowContent(y))
+            ++y;
+        int bandTop = y;
+        int gap = 0;
+        while (y < frameH && (rowContent(y) || gap < 8)) {
+            gap = rowContent(y) ? 0 : gap + 1;
+            ++y;
+        }
+        int bandBottom = y - gap;
+        if (bandBottom - bandTop > bestBottom - bestTop) {
+            bestTop = bandTop;
+            bestBottom = bandBottom;
+        }
+    }
+    if (bestTop < 0 || bestBottom - bestTop < frameH / 5)
+        return false;
+    // Columns within the band, same idea.
+    auto colContent = [&](int x) {
+        int n = 0, hit = 0;
+        for (int yy = bestTop; yy < bestBottom; yy += 4) {
+            ++n;
+            if (!isBg(px(x, yy)))
+                ++hit;
+        }
+        return hit * 5 >= n * 2;
+    };
+    int left = 0, right = frameW;
+    while (left < frameW && !colContent(left))
+        ++left;
+    while (right > left && !colContent(right - 1))
+        --right;
+    int top = bestTop, bottom = bestBottom;
+    // Trim uniform near-black letterbox bars inside the player.
+    auto rowBlack = [&](int yy) {
+        int n = 0, hit = 0;
+        for (int x = left; x < right; x += 4) {
+            ++n;
+            const uint8_t* p = px(x, yy);
+            if (p[0] < 24 && p[1] < 24 && p[2] < 24)
+                ++hit;
+        }
+        return hit * 20 >= n * 19;
+    };
+    auto colBlack = [&](int x) {
+        int n = 0, hit = 0;
+        for (int yy = top; yy < bottom; yy += 4) {
+            ++n;
+            const uint8_t* p = px(x, yy);
+            if (p[0] < 24 && p[1] < 24 && p[2] < 24)
+                ++hit;
+        }
+        return hit * 20 >= n * 19;
+    };
+    while (bottom - top > 80 && rowBlack(top))
+        ++top;
+    while (bottom - top > 80 && rowBlack(bottom - 1))
+        --bottom;
+    while (right - left > 120 && colBlack(left))
+        ++left;
+    while (right - left > 120 && colBlack(right - 1))
+        --right;
+    int w = right - left, h = bottom - top;
+    double aspect = static_cast<double>(w) / h;
+    if (w < frameW / 4 || h < frameH / 6 || aspect < 1.1 || aspect > 2.6)
+        return false;
+    out[0] = static_cast<int>(left / cropScale + 0.5f);
+    out[1] = static_cast<int>(top / cropScale + 0.5f);
+    out[2] = static_cast<int>(w / cropScale + 0.5f);
+    out[3] = static_cast<int>(h / cropScale + 0.5f);
+    return true;
+}
+
 // ----------------------------------------------------------------
 // Selection-screen preview: a live view of the two selected windows
 // next to the lists, so the user can confirm the pick and the
@@ -717,6 +863,8 @@ struct PreviewPane {
     uint64_t id = 0;             // window the texture belongs to
     bool ok = false;             // last grab succeeded
     double lastGrab = -1.0;
+    bool dragging = false;       // crop drag in progress
+    float dragX0 = 0, dragY0 = 0;  // drag start, frame pixels
 };
 PreviewPane g_previewA, g_previewB;
 GuiPreviewFrame g_previewFrame;        // reused grab buffer
@@ -832,7 +980,7 @@ void dashedRect(ImDrawList* dl, ImVec2 a, ImVec2 b, ImU32 color) {
 // placeholder), with the crop rectangle overlaid.
 void previewPane(PreviewPane& p, const char* label,
                  const std::string& title, uint64_t id,
-                 const int crop[4], float paneW, int maxH) {
+                 int crop[4], bool& cropTouched, float paneW, int maxH) {
     if (id == 0)
         ImGui::Text("%s: %s", label, S(STR_PREVIEW_NONE));
     else
@@ -845,6 +993,49 @@ void previewPane(PreviewPane& p, const char* label,
         ImDrawList* dl = ImGui::GetWindowDrawList();
         ImVec2 imgMax(pos.x + p.texW, pos.y + p.texH);
         dl->AddRect(pos, imgMax, IM_COL32(90, 90, 90, 255));
+        // Drag on the preview to set the crop rectangle (both
+        // panes); double-click resets to the whole window. This
+        // makes trimming a background video window (e.g. YouTube)
+        // to just the picture practical.
+        if (p.frameW > 0 && p.frameH > 0 && p.texW > 0 && p.texH > 0) {
+            float dsx = static_cast<float>(p.frameW) / p.texW;
+            float dsy = static_cast<float>(p.frameH) / p.texH;
+            ImVec2 mouse = ImGui::GetMousePos();
+            float mx = std::max(0.0f, std::min((mouse.x - pos.x) * dsx,
+                                               static_cast<float>(p.frameW)));
+            float my = std::max(0.0f, std::min((mouse.y - pos.y) * dsy,
+                                               static_cast<float>(p.frameH)));
+            if (ImGui::IsItemHovered()) {
+                if (ImGui::IsMouseDoubleClicked(0)) {
+                    crop[0] = crop[1] = crop[2] = crop[3] = 0;
+                    cropTouched = true;
+                    p.dragging = false;
+                } else if (ImGui::IsMouseClicked(0)) {
+                    p.dragging = true;
+                    p.dragX0 = mx;
+                    p.dragY0 = my;
+                }
+            }
+            if (p.dragging) {
+                float x0 = std::min(p.dragX0, mx), x1 = std::max(p.dragX0, mx);
+                float y0 = std::min(p.dragY0, my), y1 = std::max(p.dragY0, my);
+                dashedRect(dl,
+                           ImVec2(pos.x + x0 / dsx, pos.y + y0 / dsy),
+                           ImVec2(pos.x + x1 / dsx, pos.y + y1 / dsy),
+                           IM_COL32(120, 220, 255, 255));
+                if (!ImGui::IsMouseDown(0)) {
+                    p.dragging = false;
+                    if (x1 - x0 >= 8 && y1 - y0 >= 8) {
+                        float cs = p.cropScale > 0 ? p.cropScale : 1.0f;
+                        crop[0] = static_cast<int>(x0 / cs + 0.5f);
+                        crop[1] = static_cast<int>(y0 / cs + 0.5f);
+                        crop[2] = static_cast<int>((x1 - x0) / cs + 0.5f);
+                        crop[3] = static_cast<int>((y1 - y0) / cs + 0.5f);
+                        cropTouched = true;
+                    }
+                }
+            }
+        }
         // Crop rectangle in frame pixels, scaled to the pane.
         float fx = crop[0] * p.cropScale;
         float fy = crop[1] * p.cropScale;
@@ -1165,13 +1356,20 @@ void guiDrawFrame(GLFWwindow* win, GuiState& st, const GuiCallbacks& cb) {
                                       g_previewA.frameW,
                                       g_previewA.frameH,
                                       g_previewA.cropScale,
-                                      st.cropA))) {
+                                      st.cropA) ||
+             videoProfileCrop(titleOf(st, st.idA),
+                              g_previewFrame.rgba,
+                              g_previewA.frameW,
+                              g_previewA.frameH,
+                              g_previewA.cropScale,
+                              st.cropA))) {
             st.profileIdA = st.idA;
             st.profileWA = g_previewA.frameW;
             st.profileHA = g_previewA.frameH;
         }
         previewPane(g_previewA, S(STR_SOURCE_A), titleOf(st, st.idA),
-                    st.idA, st.cropA, static_cast<float>(paneW), 300);
+                    st.idA, st.cropA, st.cropTouchedA,
+                    static_cast<float>(paneW), 300);
         ImGui::TextWrapped(
             "%s", S(st.previewKey ? STR_PREVIEW_NOTE
                                   : STR_PREVIEW_NOTE_CROP_ONLY));
@@ -1196,13 +1394,20 @@ void guiDrawFrame(GLFWwindow* win, GuiState& st, const GuiCallbacks& cb) {
                                       g_previewB.frameW,
                                       g_previewB.frameH,
                                       g_previewB.cropScale,
-                                      st.cropB))) {
+                                      st.cropB) ||
+             videoProfileCrop(titleOf(st, st.idB),
+                              g_previewFrame.rgba,
+                              g_previewB.frameW,
+                              g_previewB.frameH,
+                              g_previewB.cropScale,
+                              st.cropB))) {
             st.profileIdB = st.idB;
             st.profileWB = g_previewB.frameW;
             st.profileHB = g_previewB.frameH;
         }
         previewPane(g_previewB, S(STR_SOURCE_B), titleOf(st, st.idB),
-                    st.idB, st.cropB, static_cast<float>(paneW), 220);
+                    st.idB, st.cropB, st.cropTouchedB,
+                    static_cast<float>(paneW), 220);
         ImGui::EndChild();
     }
 

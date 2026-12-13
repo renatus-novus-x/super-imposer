@@ -26,7 +26,7 @@ super-imposer recreates that experience in software, without modifying any emula
 [ Any other window ] --capture+crop--+    or [ Independent output window ]
 ```
 
-The settings window shows a live preview of the two selected windows while you pick them, with the crop rectangle as a dashed yellow frame. A checkbox under Advanced settings can also show the front source (A)'s keyed-out area as a checkerboard (off by default).
+The settings window shows a live preview of the two selected windows while you pick them, with the crop rectangle as a dashed yellow frame; drag on a preview to set the crop (double-click resets to the whole window), and video-site windows such as YouTube are auto-cropped to just the video picture. A checkbox under Advanced settings can also show the front source (A)'s keyed-out area as a checkerboard (off by default).
 
 ## Demo
 
