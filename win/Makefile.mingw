@@ -3,7 +3,7 @@
 # Uses the persistent MinGW toolchain in this VM and the official GLFW
 # Windows binary package, both under ~/workspace/tools:
 #   make -f Makefile.mingw
-# Produces super-imposer.exe and test_source_win.exe next to this file.
+# Produces super-imposer.exe next to this file.
 # The GLFW static library is linked in, and the GCC / C++ runtimes are
 # linked statically, so the .exe files run without extra DLLs.
 
@@ -20,7 +20,7 @@ CXXFLAGS = -O2 -std=c++17 -Wall -I$(GLFW_WIN)/include \
 LDFLAGS  = -static
 GLFWLIBS = -L$(GLFW_WIN)/lib-mingw-w64 -lglfw3 -lopengl32 -lgdi32 -luser32 -lkernel32
 
-all: super-imposer.exe test_source_win.exe
+all: super-imposer.exe
 
 # Dear ImGui (vendored in ../third_party/imgui) is used only by the
 # settings window of the GUI mode; see ../shared/gui.cpp.
@@ -43,10 +43,8 @@ super-imposer.exe: src/main_win.cpp src/capture_win32.cpp src/capture_win32.h sr
 	    ../shared/gui.cpp $(IMGUI_SRCS) super-imposer-res.o \
 	    -o $@ $(LDFLAGS) $(GLFWLIBS)
 
-test_source_win.exe: tools/test_source_win.cpp
-	$(CXX) $(CXXFLAGS) tools/test_source_win.cpp -o $@ $(LDFLAGS) -mwindows -lgdi32 -luser32 -lkernel32
 
 clean:
-	rm -f super-imposer.exe test_source_win.exe super-imposer-res.o
+	rm -f super-imposer.exe super-imposer-res.o
 
 .PHONY: all clean

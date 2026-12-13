@@ -13,7 +13,7 @@ LIBDIRS   = -L$(GLFW_PREFIX)/usr/lib/x86_64-linux-gnu \
             -Wl,-rpath,$(GLFW_PREFIX)/usr/lib/x86_64-linux-gnu \
             -L$(XCOMP_PREFIX)/usr/lib/x86_64-linux-gnu
 
-all: super-imposer test_source demo_earth
+all: super-imposer demo_earth
 
 # Dear ImGui (vendored in third_party/imgui) is used only by the
 # settings window of the GUI mode; see shared/gui.cpp.
@@ -29,9 +29,6 @@ super-imposer: src/main.cpp src/capture_x11.cpp src/capture_x11.h \
 	    -Ithird_party/imgui/backends \
 	    src/main.cpp src/capture_x11.cpp shared/gui.cpp $(IMGUI_SRCS) \
 	    -o $@ $(LIBDIRS) -lglfw -lGL -lX11 -lXext -lXcomposite
-
-test_source: tools/test_source.cpp
-	$(CXX) $(CXXFLAGS) tools/test_source.cpp -o $@ -lX11
 
 # Demo source: the Earth from space, fixed-function OpenGL only.
 # Textures are copied next to the executable (assets/).
@@ -49,7 +46,7 @@ demo_earth: tools/demo_earth.cpp tools/stb_image.h
 	cp -r tools/assets assets
 
 clean:
-	rm -f super-imposer test_source demo_earth
+	rm -f super-imposer demo_earth
 	rm -rf assets
 
 .PHONY: all clean

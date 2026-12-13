@@ -21,4 +21,3 @@ jobs:
           name: super-imposer-linux
           path: |
             super-imposer
-            test_source

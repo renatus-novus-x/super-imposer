@@ -1,6 +1,5 @@
 # Build products of the Windows minimal prototype
 /super-imposer.exe
-/test_source_win.exe
 /super-imposer-res.o
 
 # Visual Studio build products and user state
