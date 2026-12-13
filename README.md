@@ -8,7 +8,7 @@
 
 2つのウィンドウを1つに重ねる：エミュレータのウィンドウともう1つのアプリのウィンドウを取り込み、それぞれ描画部分だけを切り取り、キー色の透明化で合成します。X68000 のスーパーインポーズ表示をソフトウェアで再現する試みです。
 
-Windows、macOS、Linux（X11）の3プラットフォームに対応し、それぞれ実機で動作確認済みです。引数なしで起動すると、窓の一覧とライブプレビューから前面／背面の2つの窓を選べる設定 GUI が開きます。背面の壁紙として使える地球デモ窓 demo_earth も同梱しています。[Releases](https://github.com/renatus-novus-x/super-imposer/releases) から各プラットフォーム向けの zip を入手できます（最新リリースは v0.1.6。macOS 向けは arm64 と x86_64 の両方で動く universal binary です）。
+Windows、macOS、Linux（X11）の3プラットフォームに対応し、それぞれ実機で動作確認済みです。引数なしで起動すると、窓の一覧とライブプレビューから前景／背景の2つの窓を選べる設定 GUI が開きます。背景に使える地球デモ窓 demo_earth も同梱しています。[Releases](https://github.com/renatus-novus-x/super-imposer/releases) から各プラットフォーム向けの zip を入手できます（macOS 向けは arm64 と x86_64 の両方で動く universal binary です）。
 
 ## 概要
 
@@ -16,35 +16,39 @@ Windows、macOS、Linux（X11）の3プラットフォームに対応し、そ�
 
 super-imposer は、エミュレータに一切手を入れず、この体験をソフトウェアで再現します。
 
-1. エミュレータのウィンドウの**描画部分だけ**を取り込む（ソースA）。
-2. もう1つのアプリのウィンドウの**描画部分だけ**を取り込む（ソースB）。
-3. 2つの画面を合成し、2つの表示モードのどちらかで表示する：ソースAの描画部分にぴったり重なる**貼り付きオーバーレイ**（本命。管理すべき窓が増えない）、または**独立出力ウィンドウ**。
+1. エミュレータのウィンドウの**描画部分だけ**を取り込む（前景）。
+2. もう1つのアプリのウィンドウの**描画部分だけ**を取り込む（背景）。
+3. 2つの画面を合成し、2つの表示モードのどちらかで表示する：前景の描画部分にぴったり重なる**貼り付きオーバーレイ**（本命。管理すべき窓が増えない）、または**独立出力ウィンドウ**。
 
 ```
 [ エミュレータの窓 ] --取り込み+切り取り--+
-                                            +--> [ ソースAに貼り付くオーバーレイ ]
+                                            +--> [ 前景に貼り付くオーバーレイ ]
 [ もう1つの窓     ] --取り込み+切り取り--+    または [ 独立出力ウィンドウ ]
 ```
 
-設定画面では、選択中の2つの窓のライブプレビューを見ながら選べます。切り取り範囲は黄色の破線枠で示します。前面（ソースA）の抜き色で透明になる部分を市松模様で示す表示は、詳細設定のチェックボックスで有効化できます（既定はオフ）。
+設定画面では、選択中の2つの窓のライブプレビューを見ながら選べます。切り取り範囲は黄色の破線枠で示します。前景の抜き色で透明になる部分を市松模様で示す表示は、詳細設定のチェックボックスで有効化できます（既定はオフ）。
 
 ## デモ
 
-XEiJ 上のゲーム画面（ソースA）を、地球を描くデモ窓 demo_earth（ソースB）の上に重ねた合成例です。ソースAの黒がキー色で透明になります。demo_earth は 4:3 の窓で、明るさは右クリックメニューまたは `--brightness 0.0`〜`1.0` で調整できます（既定 0.5、背面の壁紙として控えめな明るさです）。
+XEiJ 上のゲーム画面（前景）を、地球を描くデモ窓 demo_earth（背景）の上に重ねた合成例です。前景の黒がキー色で透明になります。demo_earth は 4:3 の窓で、明るさは右クリックメニューまたは `--brightness 0.0`〜`1.0` で調整できます（既定 0.5、背景として控えめな明るさです）。
 
 ![合成結果](docs/images/demo-composite.gif)
 
-| ソースA（前面） | ソースB（背面） |
+| 前景 | 背景 |
 |---|---|
-| ![ソースA](docs/images/demo-source-a.gif) | ![ソースB](docs/images/demo-source-b.gif) |
+| ![前景](docs/images/demo-source-a.gif) | ![背景](docs/images/demo-source-b.gif) |
 
 デモ映像のゲーム画面は『グラディウス』（コナミ）のものです。権利は権利者に帰属します。スーパーインポーズの実演として引用しています。
 
 ## 想定する使い方
 
-- ソースA：XEiJ、WebX68k、XM6 TypeG などの X68000 エミュレータ。どんな窓でもソースにできるため、openMSX などの MSX エミュレータでも使えます。
-- ソースB：動画プレイヤー、カメラのプレビュー、ブラウザ、別のエミュレータなど、任意のアプリのウィンドウ。
+- 前景：XEiJ、WebX68k、XM6 TypeG などの X68000 エミュレータ。どんな窓でもソースにできるため、openMSX などの MSX エミュレータでも使えます。
+- 背景：動画プレイヤー、カメラのプレビュー、ブラウザ、別のエミュレータなど、任意のアプリのウィンドウ。
 - 典型的な構成：外部映像を全面に表示し、エミュレータの画面をキー色だけ透明にして上に重ねる、実機のスーパーインポーズと同じ重ね方です。
+
+## チュートリアル
+
+スクリーンショット付きの手順は [docs/tutorial.md](docs/tutorial.md) を参照してください。前景に XEiJ、背景に同梱の demo_earth を使って、窓の選択から合成開始までを説明しています。
 
 ## ビルドと実行
 
@@ -54,14 +58,12 @@ Visual Studio 2022 用のソリューションが `win/` にあります。GLFW 
 
 ```bat
 msbuild win\super-imposer.sln /p:Configuration=Release /p:Platform=x64
-    -> win\x64\Release\super-imposer.exe / test_source_win.exe / demo_earth_win.exe
+    -> win\x64\Release\super-imposer.exe / demo_earth_win.exe
 ```
 
 GLFW の場所は `win/Directory.Build.props` の `GLFW_DIR` で変更できます。MinGW でのクロスコンパイル用に `win/Makefile.mingw` もあります。
 
 ```bat
-test_source_win.exe A
-test_source_win.exe B
 demo_earth_win.exe
 super-imposer.exe
 ```
@@ -70,9 +72,7 @@ super-imposer.exe
 
 ```sh
 brew install glfw
-make -C mac                 # -> mac/super-imposer-mac / mac/test_source_mac / mac/demo_earth_mac
-./mac/test_source_mac A &
-./mac/test_source_mac B &
+make -C mac                 # -> mac/super-imposer-mac / mac/demo_earth_mac
 ./mac/demo_earth_mac &      # デモ窓：宇宙から見た地球（固定パイプライン OpenGL）
 ./mac/super-imposer-mac     # 画面収録の許可が必要
 ```
@@ -82,15 +82,14 @@ make -C mac                 # -> mac/super-imposer-mac / mac/test_source_mac / m
 依存パッケージ（Debian/Ubuntu の例）：`libglfw3-dev libxcomposite-dev libx11-dev libxext-dev libgl1-mesa-dev`
 
 ```sh
-make GLFW_PREFIX=/usr XCOMP_PREFIX=/usr   # -> super-imposer / test_source / demo_earth
-./test_source &                            # テスト窓A・B（1つのプログラムで両方）
+make GLFW_PREFIX=/usr XCOMP_PREFIX=/usr   # -> super-imposer / demo_earth
 ./demo_earth &                             # デモ窓：宇宙から見た地球（固定パイプライン OpenGL）
-./super-imposer                            # 貼り付きオーバーレイ（既定）
+./super-imposer                            # 設定 GUI が開く
 ```
 
 ### GUI モード（引数なし）
 
-引数なしで起動すると設定 GUI が開きます。開いている窓の一覧から前面と背面の窓を選び、「合成を開始」を押すと合成が始まります。各リストには検索欄があり、タイトルやプロセス名で窓を絞り込めます。右側には選択中の2つの窓のライブプレビューが表示され、切り取り範囲は黄色の破線枠で示されます。切り取り範囲・キー色・表示方式などの設定は「詳細設定」の中に入っていて、開くまで表示されません。前面の抜き色で透明になる部分を市松模様で示す表示も、詳細設定のチェックボックスで有効化できます（既定はオフ）。合成中も設定窓は残り、「停止」で選択画面に戻ります。引数を1つでも付けると、従来どおり即座に合成を始めます（下表）。GUI は日本語／英語の両対応で、上部の「言語」メニューから切り替えられます（初期状態では OS の表示言語に従います）。設定窓のタイトルとメニューバーの右端にはバージョンが表示され、起動しているビルドを確認できます（コマンドラインでは `--version` でも表示されます）。日本語フォント（M PLUS 1p、SIL Open Font License 1.1）はプログラムに組み込まれているため、フォントファイルを用意する必要はありません。
+引数なしで起動すると設定 GUI が開きます。開いている窓の一覧から前景と背景の窓を選び、「合成を開始」を押すと合成が始まります。各リストには検索欄があり、タイトルやプロセス名で窓を絞り込めます。右側には選択中の2つの窓のライブプレビューが表示され、切り取り範囲は黄色の破線枠で示されます。切り取り範囲・キー色・表示方式などの設定は「詳細設定」の中に入っていて、開くまで表示されません。前景の抜き色で透明になる部分を市松模様で示す表示も、詳細設定のチェックボックスで有効化できます（既定はオフ）。合成中も設定窓は残り、「停止」で選択画面に戻ります。引数を1つでも付けると、従来どおり即座に合成を始めます（下表）。GUI は日本語／英語の両対応で、上部の「言語」メニューから切り替えられます（初期状態では OS の表示言語に従います）。設定窓のタイトルとメニューバーの右端にはバージョンが表示され、起動しているビルドを確認できます（コマンドラインでは `--version` でも表示されます）。日本語フォント（M PLUS 1p、SIL Open Font License 1.1）はプログラムに組み込まれているため、フォントファイルを用意する必要はありません。
 
 ### 起動オプション（3プラットフォーム共通）
 
@@ -98,7 +97,7 @@ make GLFW_PREFIX=/usr XCOMP_PREFIX=/usr   # -> super-imposer / test_source / dem
 |---|---|---|
 | `--title-a STR` / `--title-b STR` | タイトルの部分一致でソース窓を選ぶ | `XEiJ` / `EARTH (demo)` |
 | `--crop-a X,Y,W,H` / `--crop-b X,Y,W,H` | 切り取り範囲（クライアント左上からの位置と大きさ。W/H が 0 なら端まで） | A は上端28を除く、B は全体 |
-| `--key RRGGBB` | キー色（前面レイヤで透明になる色） | `000000`（黒） |
+| `--key RRGGBB` | キー色（前景レイヤで透明になる色） | `000000`（黒） |
 | `--window` | 貼り付きオーバーレイではなく独立出力ウィンドウにする | オーバーレイ |
 | `--capture auto\|wgc\|print`（Windows のみ） | 取り込みバックエンド。`wgc`＝Windows Graphics Capture、`print`＝PrintWindow、`auto`＝wgc を試し、だめなら print | `auto` |
 | `--version` | バージョンとビルド日時を表示して終了 | ― |

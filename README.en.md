@@ -8,7 +8,7 @@
 
 Superimpose two windows into one: captures an emulator window and any other app window, crops each to its picture area, and composites them with color-key transparency — a software take on the X68000's superimpose display.
 
-It runs on Windows, macOS, and Linux (X11), verified on real machines on all three. Started without arguments, the program opens a settings GUI where the front and back windows are picked from a list with a live preview of both. A demo Earth window (demo_earth) is included as a ready-made back layer. Per-platform zips are available from [Releases](https://github.com/renatus-novus-x/super-imposer/releases) (latest release v0.1.6; the macOS build is a universal binary for arm64 and x86_64).
+It runs on Windows, macOS, and Linux (X11), verified on real machines on all three. Started without arguments, the program opens a settings GUI where the front and back windows are picked from a list with a live preview of both. A demo Earth window (demo_earth) is included as a ready-made back layer. Per-platform zips are available from [Releases](https://github.com/renatus-novus-x/super-imposer/releases) (the macOS build is a universal binary for arm64 and x86_64).
 
 ## Overview
 
@@ -16,13 +16,13 @@ On the original X68000, superimpose was done by the dedicated display: the compu
 
 super-imposer recreates that experience in software, without modifying any emulator:
 
-1. Capture the **drawing area only** of an emulator window (source A).
-2. Capture the **drawing area only** of any other application's window (source B).
-3. Composite the two pictures and show the result in one of two display modes: an **attached overlay** placed exactly over source A's picture area (the primary mode — no extra window to manage), or an **independent output window**.
+1. Capture the **drawing area only** of an emulator window (the foreground).
+2. Capture the **drawing area only** of any other application's window (the background).
+3. Composite the two pictures and show the result in one of two display modes: an **attached overlay** placed exactly over the foreground's picture area (the primary mode — no extra window to manage), or an **independent output window**.
 
 ```
 [ Emulator window ] --capture+crop--+
-                                      +--> [ Attached overlay on source A ]
+                                      +--> [ Attached overlay on the foreground ]
 [ Any other window ] --capture+crop--+    or [ Independent output window ]
 ```
 
@@ -30,21 +30,25 @@ The settings window shows a live preview of the two selected windows while you p
 
 ## Demo
 
-An example composite: a game running in XEiJ (source A) over the demo_earth window (source B), which draws the Earth. The black of source A becomes transparent through the key color. demo_earth opens a 4:3 window; its brightness is adjustable from the right-click menu or with `--brightness 0.0` to `1.0` (default 0.5, dim enough to sit behind the game as a moving wallpaper).
+An example composite: a game running in XEiJ (the foreground) over the demo_earth window (the background), which draws the Earth. The black of the foreground becomes transparent through the key color. demo_earth opens a 4:3 window; its brightness is adjustable from the right-click menu or with `--brightness 0.0` to `1.0` (default 0.5, dim enough to sit behind the game as a moving wallpaper).
 
 ![Composite](docs/images/demo-composite.gif)
 
-| Source A (front) | Source B (back) |
+| Foreground | Background |
 |---|---|
-| ![Source A](docs/images/demo-source-a.gif) | ![Source B](docs/images/demo-source-b.gif) |
+| ![The foreground](docs/images/demo-source-a.gif) | ![The background](docs/images/demo-source-b.gif) |
 
 The game footage in the demo is from Gradius (Konami); all rights belong to the rights holder. It is shown here to demonstrate superimpose.
 
 ## Intended use
 
-- Source A: an X68000 emulator such as XEiJ, WebX68k, or XM6 TypeG; MSX emulators such as openMSX also work, because any window can be a source.
-- Source B: any application window — a video player, a camera preview, a browser, another emulator, and so on.
+- The foreground: an X68000 emulator such as XEiJ, WebX68k, or XM6 TypeG; MSX emulators such as openMSX also work, because any window can be a source.
+- The background: any application window — a video player, a camera preview, a browser, another emulator, and so on.
 - Typical setup: the external picture fills the output, and the emulator picture is drawn on top with its key color made transparent, like the original superimpose display.
+
+## Tutorial
+
+See [docs/tutorial.en.md](docs/tutorial.en.md) for a step-by-step walkthrough with screenshots, from picking the windows to starting the composite, using XEiJ as the foreground and the bundled demo_earth as the background.
 
 ## Building and running
 
@@ -54,14 +58,12 @@ A Visual Studio 2022 solution is in `win/`. Extract the official GLFW binary pac
 
 ```bat
 msbuild win\super-imposer.sln /p:Configuration=Release /p:Platform=x64
-    -> win\x64\Release\super-imposer.exe / test_source_win.exe / demo_earth_win.exe
+    -> win\x64\Release\super-imposer.exe / demo_earth_win.exe
 ```
 
 The GLFW location can be changed via `GLFW_DIR` in `win/Directory.Build.props`. A MinGW cross-build file (`win/Makefile.mingw`) is also provided.
 
 ```bat
-test_source_win.exe A
-test_source_win.exe B
 demo_earth_win.exe
 super-imposer.exe
 ```
@@ -70,9 +72,7 @@ super-imposer.exe
 
 ```sh
 brew install glfw
-make -C mac                 # -> mac/super-imposer-mac / mac/test_source_mac / mac/demo_earth_mac
-./mac/test_source_mac A &
-./mac/test_source_mac B &
+make -C mac                 # -> mac/super-imposer-mac / mac/demo_earth_mac
 ./mac/demo_earth_mac &      # demo window: the Earth from space (fixed-pipeline OpenGL)
 ./mac/super-imposer-mac     # Screen Recording permission is required
 ```
@@ -82,10 +82,9 @@ make -C mac                 # -> mac/super-imposer-mac / mac/test_source_mac / m
 Dependencies (Debian/Ubuntu package names): `libglfw3-dev libxcomposite-dev libx11-dev libxext-dev libgl1-mesa-dev`
 
 ```sh
-make GLFW_PREFIX=/usr XCOMP_PREFIX=/usr   # -> super-imposer / test_source / demo_earth
-./test_source &                            # test windows A and B (one program draws both)
+make GLFW_PREFIX=/usr XCOMP_PREFIX=/usr   # -> super-imposer / demo_earth
 ./demo_earth &                             # demo window: the Earth from space (fixed-pipeline OpenGL)
-./super-imposer                            # attached overlay (default)
+./super-imposer                            # opens the settings GUI
 ```
 
 ### GUI mode (no arguments)
