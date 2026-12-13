@@ -12,7 +12,7 @@ It runs on Windows, macOS, and Linux (X11), verified on real machines on all thr
 
 ## Overview
 
-On the original X68000, superimpose was done by the dedicated display: the computer's picture was combined with an external video picture (such as television) so that one showed through parts of the other. Modern emulators do not cover this well enough yet, and general-purpose tools such as OBS can composite windows, but they are far more than this single purpose needs.
+On the original X68000, superimpose was a feature of the dedicated color display television: the computer's picture was overlaid on the television or video input picture, and with the computer picture's background color set to black, the input picture showed in that background area (X68000 XVI manual, "Television control, superimpose"). Modern emulators do not cover this well enough yet, and general-purpose tools such as OBS can composite windows, but they are far more than this single purpose needs.
 
 super-imposer recreates that experience in software, without modifying any emulator:
 
