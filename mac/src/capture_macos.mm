@@ -357,3 +357,35 @@ bool MacCapture::grab(Frame& out, const Crop& crop,
     }
     return true;
 }
+
+int MacCapture::ownerPid() {
+    if (!windowID_)
+        return 0;
+    CFArrayRef list = CGWindowListCopyWindowInfo(
+        kCGWindowListOptionAll | kCGWindowListExcludeDesktopElements,
+        kCGNullWindowID);
+    if (!list)
+        return 0;
+    int result = 0;
+    const CFIndex count = CFArrayGetCount(list);
+    for (CFIndex i = 0; i < count; ++i) {
+        CFDictionaryRef dict =
+            (CFDictionaryRef)CFArrayGetValueAtIndex(list, i);
+        CFNumberRef numRef =
+            (CFNumberRef)CFDictionaryGetValue(dict, kCGWindowNumber);
+        long long wid = 0;
+        if (numRef)
+            CFNumberGetValue(numRef, kCFNumberSInt64Type, &wid);
+        if (wid != windowID_)
+            continue;
+        CFNumberRef pidRef = (CFNumberRef)CFDictionaryGetValue(
+            dict, kCGWindowOwnerPID);
+        long long pid = 0;
+        if (pidRef)
+            CFNumberGetValue(pidRef, kCFNumberSInt64Type, &pid);
+        result = static_cast<int>(pid);
+        break;
+    }
+    CFRelease(list);
+    return result;
+}

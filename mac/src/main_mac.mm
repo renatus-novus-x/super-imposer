@@ -157,6 +157,27 @@ void makePassiveOverlay(GLFWwindow* win) {
     [nswin setHasShadow:NO];
     // Show the window without activating this application.
     [nswin orderFrontRegardless];
+    // Never hold keyboard focus: if GLFW made this window key when
+    // creating/showing it, give that up. Together with
+    // ignoresMouseEvents this keeps both clicks and typing going to
+    // the foreground window underneath (verified necessary on real
+    // hardware: without it the foreground terminal got neither).
+    if ([nswin isKeyWindow])
+        [nswin resignKeyWindow];
+}
+
+// Hand activation back to the foreground source's application, so
+// keyboard input goes to the window under the overlay. Starting
+// compositing from the settings GUI otherwise leaves this app
+// active and the foreground window unfocused.
+void activateOwnerApp(MacCapture& cap) {
+    int pid = cap.ownerPid();
+    if (pid <= 0)
+        return;
+    NSRunningApplication* app =
+        [NSRunningApplication runningApplicationWithProcessIdentifier:pid];
+    if (app)
+        [app activateWithOptions:NSApplicationActivateIgnoringOtherApps];
 }
 
 }  // namespace
@@ -258,8 +279,10 @@ int runGuiMode() {
         }
         glfwMakeContextCurrent(out);
         glfwSwapInterval(1);
-        if (overlay)
+        if (overlay) {
             makePassiveOverlay(out);
+            activateOwnerApp(capA);
+        }
         glEnable(GL_TEXTURE_2D);
         glEnable(GL_BLEND);
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
@@ -505,8 +528,10 @@ int main(int argc, char** argv) {
         }
         glfwMakeContextCurrent(win);
         glfwSwapInterval(1);
-        if (overlayMode)
+        if (overlayMode) {
             makePassiveOverlay(win);
+            activateOwnerApp(capA);
+        }
 
         // --- Fixed-function pipeline setup --------------------------
         glEnable(GL_TEXTURE_2D);

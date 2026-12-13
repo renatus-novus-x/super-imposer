@@ -97,6 +97,9 @@ public:
     bool alive();
 
     uint32_t windowID() const { return windowID_; }
+    // Process ID of the application owning the window (0 if gone).
+    // The overlay uses it to hand keyboard focus back to that app.
+    int ownerPid();
 
 private:
     // Look up the current bounds of windowID_ by re-enumerating the
