@@ -12,7 +12,7 @@ Superimpose two windows into one: captures an emulator window and any other app 
 
 ## Overview
 
-On the original X68000, superimpose was done by the dedicated display: the computer's picture was combined with an external video picture (such as television) so that one showed through parts of the other. Modern emulators have no equivalent, and general-purpose tools such as OBS can composite windows but are built for streaming and recording, not for this single purpose.
+On the original X68000, superimpose was done by the dedicated display: the computer's picture was combined with an external video picture (such as television) so that one showed through parts of the other. Modern emulators do not cover this well enough yet, and general-purpose tools such as OBS can composite windows but are built for streaming and recording, not for this single purpose.
 
 super-imposer recreates that experience in software, without modifying any emulator:
 
