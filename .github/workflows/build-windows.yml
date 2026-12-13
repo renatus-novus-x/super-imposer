@@ -24,6 +24,7 @@ jobs:
           New-Item -ItemType Directory dist | Out-Null
           Copy-Item win/x64/Release/super-imposer.exe, win/x64/Release/demo_earth_win.exe, win/ICON-CREDITS.txt dist/
           Copy-Item -Recurse tools/assets dist/assets
+          Copy-Item THIRD-PARTY-LICENSES.txt dist/
       - uses: actions/upload-artifact@v4
         with:
           name: super-imposer-windows

@@ -19,6 +19,7 @@ jobs:
           mkdir dist
           cp mac/super-imposer-mac mac/demo_earth_mac dist/
           cp -r tools/assets dist/assets
+          cp THIRD-PARTY-LICENSES.txt dist/
       - uses: actions/upload-artifact@v4
         with:
           name: super-imposer-macos
@@ -37,6 +38,7 @@ jobs:
           mkdir dist
           cp mac/super-imposer-mac mac/demo_earth_mac dist/
           cp -r tools/assets dist/assets
+          cp THIRD-PARTY-LICENSES.txt dist/
       - uses: actions/upload-artifact@v4
         with:
           name: super-imposer-macos-intel
@@ -62,6 +64,7 @@ jobs:
           lipo -create arm64/super-imposer-mac x86_64/super-imposer-mac -output universal/super-imposer-mac
           lipo -create arm64/demo_earth_mac x86_64/demo_earth_mac -output universal/demo_earth_mac
           cp -r arm64/assets universal/assets
+          cp arm64/THIRD-PARTY-LICENSES.txt universal/
           chmod +x universal/*
           lipo -info universal/super-imposer-mac
       - uses: actions/upload-artifact@v4
