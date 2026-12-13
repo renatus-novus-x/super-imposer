@@ -74,8 +74,10 @@ super-imposer.exe
 brew install glfw
 make -C mac                 # -> mac/super-imposer-mac / mac/demo_earth_mac
 ./mac/demo_earth_mac &      # demo window: the Earth from space (fixed-pipeline OpenGL)
-./mac/super-imposer-mac     # Screen Recording permission is required
+./mac/super-imposer-mac
 ```
+
+On first launch macOS asks for Screen Recording permission. Allow it in the dialog, or enable `super-imposer-mac` under System Settings -> Privacy & Security -> Screen Recording. Without it, the window list and previews stay empty. Restart the program after granting permission.
 
 ### Linux (X11)
 
@@ -89,7 +91,7 @@ make GLFW_PREFIX=/usr XCOMP_PREFIX=/usr   # -> super-imposer / demo_earth
 
 ### GUI mode (no arguments)
 
-Started without arguments, the program opens a settings GUI: pick the front and back windows from a list of open windows and press the start button to begin compositing. Each list has a search field that filters windows by title or process name, and the right side shows a live preview of the two selected windows with the crop rectangle as a dashed yellow frame. Settings such as the crop rectangles, the key color, and the display mode live under an "Advanced" header and stay hidden until opened; a checkbox there can also show the front window's keyed-out area as a checkerboard (off by default). The settings window stays open while compositing, and its stop button returns to the selection screen. Giving any argument at all keeps the classic behavior of compositing immediately (table below). The GUI is bilingual (Japanese / English), switchable from the "Language" menu at the top; the initial language follows the OS display language. The settings window's title and the right end of its menu bar show the version, so the running build can always be identified (the command line prints it too, with `--version`). The Japanese font (M PLUS 1p, SIL Open Font License 1.1) is embedded in the program, so no font file needs to be installed.
+Started without arguments, the program opens a settings GUI: pick the front and back windows from a list of open windows and press the start button to begin compositing. Each list has a search field that filters windows by title or process name, and the right side shows a live preview of the two selected windows with the crop rectangle as a dashed yellow frame. Settings such as the crop rectangles, the key color, and the display mode live under an "Advanced" header and stay hidden until opened. Picking an XEiJ window fills in a crop covering just the guest picture as an initial value (never overwriting a crop edited by hand); a checkbox there can also show the front window's keyed-out area as a checkerboard (off by default). The settings window stays open while compositing, and its stop button returns to the selection screen. Giving any argument at all keeps the classic behavior of compositing immediately (table below). The GUI is bilingual (Japanese / English), switchable from the "Language" menu at the top; the initial language follows the OS display language. The settings window's title and the right end of its menu bar show the version, so the running build can always be identified (the command line prints it too, with `--version`). The Japanese font (M PLUS 1p, SIL Open Font License 1.1) is embedded in the program, so no font file needs to be installed.
 
 ### Command-line options (all platforms)
 

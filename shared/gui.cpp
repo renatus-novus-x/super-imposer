@@ -292,7 +292,8 @@ void windowList(GuiState& st, const char* label, const char* idStr,
     ImGui::PopID();
 }
 
-void cropRow(const char* label, const char* idStr, int v[4]) {
+bool cropRow(const char* label, const char* idStr, int v[4]) {
+    bool changed = false;
     ImGui::PushID(idStr);
     ImGui::TextUnformatted(label);
     ImGui::SameLine(150.0f);
@@ -304,10 +305,12 @@ void cropRow(const char* label, const char* idStr, int v[4]) {
         ImGui::SameLine();
         ImGui::SetNextItemWidth(64.0f);
         ImGui::PushID(i);
-        ImGui::InputInt("##v", &v[i], 0, 0);  // letter shown to the left
+        if (ImGui::InputInt("##v", &v[i], 0, 0))
+            changed = true;  // letter shown to the left
         ImGui::PopID();
     }
     ImGui::PopID();
+    return changed;
 }
 
 void refreshList(GuiState& st, const GuiCallbacks& cb) {
@@ -332,6 +335,55 @@ void refreshList(GuiState& st, const GuiCallbacks& cb) {
         if (!st.compositing)
             st.statusId = STR_STATUS_LOST;
     }
+}
+
+// ----------------------------------------------------------------
+// Emulator profiles: when a known emulator window is picked, fill
+// the crop with the guest picture area as an initial value. The
+// crop is derived from the captured frame size (constant chrome
+// subtracted) and validated by aspect ratio; when the size does
+// not match the expected geometry, no profile is applied and the
+// crop is left alone. A crop the user edited by hand is never
+// overwritten (GuiState::cropTouchedA/B).
+//
+// XEiJ (measured 2026-12-13, XEiJ 0.26.10.08 on Linux and
+// XEiJ+t 0.26.07.08+t17 on Windows): the drawing canvas sits at
+// (4, 58) on Linux and (4, 55) on Windows inside the window, with
+// size (clientW-8) x (clientH - top - 4) at every window size.
+// The canvas holds the guest picture (768x512 by default) plus,
+// when shown, the software keyboard below it (~104 px at 768 px
+// width), giving canvas aspects of 768/616 with the keyboard and
+// 768/512 without. The crop covers the guest picture only.
+bool xeijProfileCrop(const std::string& title, int frameW, int frameH,
+                     float cropScale, int out[4]) {
+    if (title.find("XEiJ") == std::string::npos || frameW <= 0 ||
+        frameH <= 0 || cropScale <= 0.0f)
+        return false;
+    // Frame pixels -> crop coordinates (points on macOS).
+    int w = static_cast<int>(frameW / cropScale + 0.5f);
+    int h = static_cast<int>(frameH / cropScale + 0.5f);
+#ifdef _WIN32
+    const int top = 55;
+#else
+    const int top = 58;
+#endif
+    int canvasW = w - 8;
+    int canvasH = h - top - 4;
+    if (canvasW < 160 || canvasH < 120)
+        return false;
+    double aspect = static_cast<double>(canvasW) / canvasH;
+    int guestH;
+    if (std::abs(aspect - 768.0 / 616.0) < 0.02)
+        guestH = static_cast<int>(canvasW * 512.0 / 768.0 + 0.5);
+    else if (std::abs(aspect - 768.0 / 512.0) < 0.02)
+        guestH = canvasH;  // software keyboard hidden
+    else
+        return false;  // unexpected geometry: do not guess
+    out[0] = 4;
+    out[1] = top;
+    out[2] = canvasW;
+    out[3] = guestH;
+    return true;
 }
 
 // ----------------------------------------------------------------
@@ -684,8 +736,10 @@ void guiDrawFrame(GLFWwindow* win, GuiState& st, const GuiCallbacks& cb) {
 
         // ------- settings that are normally left at the defaults --
         if (ImGui::CollapsingHeader(S(STR_ADVANCED))) {
-            cropRow(S(STR_CROP_A), "cropA", st.cropA);
-            cropRow(S(STR_CROP_B), "cropB", st.cropB);
+            if (cropRow(S(STR_CROP_A), "cropA", st.cropA))
+                st.cropTouchedA = true;
+            if (cropRow(S(STR_CROP_B), "cropB", st.cropB))
+                st.cropTouchedB = true;
             ImGui::TextDisabled("%s", S(STR_CROP_HINT));
 
             ImGui::TextUnformatted(S(STR_KEY_COLOR));
@@ -767,6 +821,17 @@ void guiDrawFrame(GLFWwindow* win, GuiState& st, const GuiCallbacks& cb) {
         ImGui::TextUnformatted(S(STR_PREVIEW));
         const int paneW = 440;
         updatePreview(g_previewA, true, st.idA, st, cb, paneW, 300);
+        if (!st.cropTouchedA && g_previewA.ok &&
+            (st.profileIdA != st.idA ||
+             st.profileWA != g_previewA.frameW ||
+             st.profileHA != g_previewA.frameH) &&
+            xeijProfileCrop(titleOf(st, st.idA), g_previewA.frameW,
+                            g_previewA.frameH, g_previewA.cropScale,
+                            st.cropA)) {
+            st.profileIdA = st.idA;
+            st.profileWA = g_previewA.frameW;
+            st.profileHA = g_previewA.frameH;
+        }
         previewPane(g_previewA, S(STR_SOURCE_A), titleOf(st, st.idA),
                     st.idA, st.cropA, static_cast<float>(paneW), 300);
         ImGui::TextWrapped(
@@ -774,6 +839,17 @@ void guiDrawFrame(GLFWwindow* win, GuiState& st, const GuiCallbacks& cb) {
                                   : STR_PREVIEW_NOTE_CROP_ONLY));
         ImGui::Spacing();
         updatePreview(g_previewB, false, st.idB, st, cb, paneW, 220);
+        if (!st.cropTouchedB && g_previewB.ok &&
+            (st.profileIdB != st.idB ||
+             st.profileWB != g_previewB.frameW ||
+             st.profileHB != g_previewB.frameH) &&
+            xeijProfileCrop(titleOf(st, st.idB), g_previewB.frameW,
+                            g_previewB.frameH, g_previewB.cropScale,
+                            st.cropB)) {
+            st.profileIdB = st.idB;
+            st.profileWB = g_previewB.frameW;
+            st.profileHB = g_previewB.frameH;
+        }
         previewPane(g_previewB, S(STR_SOURCE_B), titleOf(st, st.idB),
                     st.idB, st.cropB, static_cast<float>(paneW), 220);
         ImGui::EndChild();

@@ -110,6 +110,14 @@ struct GuiState {
     char searchB[128] = "";  // per-list filter text (source B list)
     int cropA[4] = {0, 0, 0, 0};  // x, y, w, h (w/h 0 = to the edge)
     int cropB[4] = {0, 0, 0, 0};
+    // Emulator profiles fill the crop as an initial value when a
+    // known emulator window is picked; once the user edits a crop
+    // by hand, the profile never reapplies in this session.
+    bool cropTouchedA = false;
+    bool cropTouchedB = false;
+    uint64_t profileIdA = 0, profileIdB = 0;  // window profiled
+    int profileWA = 0, profileHA = 0;         // ... at this size
+    int profileWB = 0, profileHB = 0;
     char keyHex[8] = "000000";    // key color as RRGGBB text
     bool previewKey = false;      // show the keyed-out area of the
                                   // front preview as a checkerboard
