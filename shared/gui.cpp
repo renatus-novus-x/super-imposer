@@ -982,16 +982,21 @@ void dashedRect(ImDrawList* dl, ImVec2 a, ImVec2 b, ImU32 color) {
 // placeholder), with the crop rectangle overlaid.
 void previewPane(PreviewPane& p, const char* label,
                  const std::string& title, uint64_t id,
-                 int crop[4], bool& cropTouched, float paneW, int maxH) {
+                 int crop[4], bool& cropTouched, float paneW, int maxH,
+                 float brightness = 1.0f) {
     if (id == 0)
         ImGui::Text("%s: %s", label, S(STR_PREVIEW_NONE));
     else
         ImGui::Text("%s: %s", label, title.c_str());
     ImVec2 pos = ImGui::GetCursorScreenPos();
     if (p.tex && p.texW > 0 && p.id == id) {
+        // Tint by the background brightness so the preview shows
+        // what the composite will look like (foreground: 1.0).
         ImGui::Image(static_cast<ImTextureID>(p.tex),
                      ImVec2(static_cast<float>(p.texW),
-                            static_cast<float>(p.texH)));
+                            static_cast<float>(p.texH)),
+                     ImVec2(0, 0), ImVec2(1, 1),
+                     ImVec4(brightness, brightness, brightness, 1.0f));
         ImDrawList* dl = ImGui::GetWindowDrawList();
         ImVec2 imgMax(pos.x + p.texW, pos.y + p.texH);
         dl->AddRect(pos, imgMax, IM_COL32(90, 90, 90, 255));
@@ -1411,7 +1416,7 @@ void guiDrawFrame(GLFWwindow* win, GuiState& st, const GuiCallbacks& cb) {
         }
         previewPane(g_previewB, S(STR_SOURCE_B), titleOf(st, st.idB),
                     st.idB, st.cropB, st.cropTouchedB,
-                    static_cast<float>(paneW), 220);
+                    static_cast<float>(paneW), 220, st.bgBrightness);
         ImGui::EndChild();
     }
 
