@@ -115,3 +115,9 @@ textures by [Solar System Scope](https://www.solarsystemscope.com/textures/),
 licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 Changes: projected onto a sphere, relit, colour-adjusted, cropped, and combined
 with original window frames and pixel art.
+
+## Acknowledgements
+
+This project was developed with Muse, Meta's personal AI agent (builds, emulator verification, and documentation).
+
+If you are interested in a personal agent, you can try Muse here: https://muse.ai/join (enter the code RARMB6 in Settings within 48 hours of joining, and both you and I receive bonus tokens)
