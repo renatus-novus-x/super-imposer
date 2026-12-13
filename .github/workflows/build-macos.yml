@@ -19,6 +19,8 @@ jobs:
           name: super-imposer-macos
           path: |
             mac/super-imposer-mac
+            mac/demo_earth_mac
+            tools/assets/
 
   macos-intel:
     runs-on: macos-15-intel
@@ -33,6 +35,8 @@ jobs:
           name: super-imposer-macos-intel
           path: |
             mac/super-imposer-mac
+            mac/demo_earth_mac
+            tools/assets/
 
   macos-universal:
     needs: [macos, macos-intel]
@@ -51,7 +55,9 @@ jobs:
       - name: Create universal binaries
         run: |
           mkdir universal
-          lipo -create arm64/super-imposer-mac x86_64/super-imposer-mac -output universal/super-imposer-mac
+          lipo -create arm64/mac/super-imposer-mac x86_64/mac/super-imposer-mac -output universal/super-imposer-mac
+          lipo -create arm64/mac/demo_earth_mac x86_64/mac/demo_earth_mac -output universal/demo_earth_mac
+          cp -r arm64/tools/assets universal/assets
           chmod +x universal/*
           lipo -info universal/super-imposer-mac
       - uses: actions/upload-artifact@v4

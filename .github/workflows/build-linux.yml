@@ -21,3 +21,5 @@ jobs:
           name: super-imposer-linux
           path: |
             super-imposer
+            demo_earth
+            tools/assets/

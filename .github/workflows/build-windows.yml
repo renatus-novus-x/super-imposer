@@ -23,4 +23,6 @@ jobs:
           name: super-imposer-windows
           path: |
             win/x64/Release/super-imposer.exe
+            win/x64/Release/demo_earth_win.exe
             win/ICON-CREDITS.txt
+            tools/assets/
