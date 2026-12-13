@@ -29,8 +29,7 @@
 //                          [--title-a STR] [--title-b STR]
 //                          [--crop-a X,Y,W,H] [--crop-b X,Y,W,H]
 // Sources are found by window title substring: "XEiJ" (front,
-// keyed) and "EARTH (demo)" (back) by default. See tools/test_source_mac.mm
-// for test windows. Crop values are in POINTS (see capture_macos.h).
+// keyed) and "EARTH (demo)" (back) by default. Crop values are in POINTS (see capture_macos.h).
 
 #include <GLFW/glfw3.h>
 #define GLFW_EXPOSE_NATIVE_COCOA

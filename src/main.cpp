@@ -16,8 +16,7 @@
 //                      [--title-a STR] [--title-b STR]
 //                      [--crop-a X,Y,W,H] [--crop-b X,Y,W,H]
 // Sources are found by window title substring: "XEiJ" (front, keyed)
-// and "EARTH (demo)" (back, the demo_earth window) by default. See tools/test_source.cpp for test
-// windows. Example with a real emulator:
+// and "EARTH (demo)" (back, the demo_earth window) by default. Example with a real emulator:
 //   super-imposer --title-a XEiJ --crop-a 4,52,768,512 --key 000000
 
 #include <GLFW/glfw3.h>

@@ -4,9 +4,9 @@
 
 ## Verification status (2026-12-12)
 
-- **Windows**: on a real Windows 10 machine with the Visual Studio 2022 build, verified the overlay composite with the test windows and that it follows source A when it moves. Field testing then found that with real emulators (XEiJ+t, XM6) the PrintWindow capture strobes black violently in overlay mode (it does not happen in the independent-window mode: the screen-reading fallback path feeds the overlay's own output back into the capture). v0.1.1 switches capture to Windows Graphics Capture, which reads the window's composited surface directly without asking the window to redraw, and removes the screen-reading fallback from the PrintWindow backend. That build is field-verified: flicker-free compositing in the attached overlay against both XEiJ+t and XM6 (both have black backgrounds, so the key color was black; from v0.1.3 black is the default). In v0.1.5 the source-A exit check was widened: an application that only hides its window when its close button is clicked (XEiJ) now also ends the composite, because the window becoming invisible counts as closed (field-verified with both XM6 TypeG and XEiJ).
+- **Windows**: on a real Windows 10 machine with the Visual Studio 2022 build, verified the overlay composite with the test windows and that it follows the foreground when it moves. Field testing then found that with real emulators (XEiJ+t, XM6) the PrintWindow capture strobes black violently in overlay mode (it does not happen in the independent-window mode: the screen-reading fallback path feeds the overlay's own output back into the capture). v0.1.1 switches capture to Windows Graphics Capture, which reads the window's composited surface directly without asking the window to redraw, and removes the screen-reading fallback from the PrintWindow backend. That build is field-verified: flicker-free compositing in the attached overlay against both XEiJ+t and XM6 (both have black backgrounds, so the key color was black; from v0.1.3 black is the default). In v0.1.5 the foreground exit check was widened: an application that only hides its window when its close button is clicked (XEiJ) now also ends the composite, because the window becoming invisible counts as closed (field-verified with both XM6 TypeG and XEiJ).
 - **macOS**: on a real Mac mini (macOS 14), composited pix68k running ChoRenSha 68k (key color: black) and recorded it on video. In v0.1.5, a speckle problem — pure black lifted slightly on the capture side, so keying left black noise behind — was fixed by avoiding the color-space conversion and allowing a small tolerance in the key comparison; field-verified.
-- **Linux**: composited XEiJ (Human68k 3.02) as source A over a test video, with the black background showing the video through it; recorded on video. Keyboard input to the guest also passed through the overlay.
+- **Linux**: composited XEiJ (Human68k 3.02) as the foreground over a test video, with the black background showing the video through it; recorded on video. Keyboard input to the guest also passed through the overlay.
 - **Settings GUI live preview** (2026-12-11): verified on Linux and on a real Windows machine — front/back previews, the checkerboard toggle, and the crop frame. On macOS only the build is verified; the preview has not been run there yet.
 - Not yet verified: click-through and focus behavior in the field, fullscreen and separate Spaces (macOS), and the Retina path.
 
@@ -17,8 +17,8 @@ The following is the version 1 specification. Differences from the current proto
 ### Sources
 
 - Two sources, A and B. Each source is selected from the list of running windows.
-- Source A is the front layer by default and is the layer the color key applies to. The layer order (which source is in front) can be swapped.
-- If source A's window is closed, the application exits too (a lone front layer holding the last frame makes no sense). If source B's window is closed, the output switches to source A alone (with the back layer gone, showing the one remaining picture is the natural result).
+- The foreground is the layer the color key applies to. The layer order (which window is in front) can be swapped.
+- If the foreground's window is closed, the application exits too (a lone front layer holding the last frame makes no sense). If the background's window is closed, the output switches to the foreground alone (with the back layer gone, showing the one remaining picture is the natural result).
 
 ### Cropping
 
@@ -38,7 +38,7 @@ Automatic detection of the picture area **is** included in version 1, profile-fi
 
 ### Compositing
 
-- The output aspect ratio follows source A. Source B is fitted to the output in one of three modes: **fit** (whole picture visible), **fill** (fill the output, cropping the overflow), or **stretch**.
+- The output aspect ratio follows the foreground. The background is fitted to the output in one of three modes: **fit** (whole picture visible), **fill** (fill the output, cropping the overflow), or **stretch**.
 - Color key: pixels of the front layer that exactly match the key color become transparent. An optional tolerance (allowed color distance) may be provided as a setting.
 - Implementation note: the key is applied on the CPU while uploading each frame — key-color pixels get alpha 0, all others alpha 255 — and the actual blending is done by the fixed-function OpenGL pipeline (alpha test and alpha blending). No shaders are required for version 1.
 - Scaling filter can be switched between nearest (sharp pixels) and linear (smooth). An integer-scaling mode for the emulator layer is desirable.
@@ -48,12 +48,12 @@ Automatic detection of the picture area **is** included in version 1, profile-fi
 
 The composite is shown in one of two modes, which share the same capture and compositing core. In both modes the application also has a **settings window** (a normal window that takes focus, where sources and options are configured), and the application is managed from the settings window and from a tray / status-bar icon. Neither display mode ever takes keyboard focus: keyboard focus stays with the emulator window at all times, so keys and gamepads operate the emulator while the composite is shown — no input forwarding is needed in version 1. This also avoids emulators that pause when they lose focus. GLFW alone cannot provide this behavior, so the display windows are adjusted with a small amount of per-OS native code (extended window styles on Windows, a non-activating panel style on macOS, window-manager hints on X11), alongside the capture backends.
 
-**Attached overlay (primary).** A borderless, display-only window is placed exactly over source A's picture area (the crop rectangle, in screen coordinates), so the user keeps working with what looks and feels like the original two windows — there is no third window to place, resize, or close.
+**Attached overlay (primary).** A borderless, display-only window is placed exactly over the foreground's picture area (the crop rectangle, in screen coordinates), so the user keeps working with what looks and feels like the original two windows — there is no third window to place, resize, or close.
 
 - In this mode the overlay must also be **transparent to mouse input** (click-through), so clicks on the picture area reach the emulator below; the parts of the emulator window outside the picture area (its menu bar, for example) stay directly usable as usual.
-- The overlay follows source A: it tracks moves and resizes, hides when source A is minimized or fully covered by other windows, and reappears with it. Maximizing and fullscreen are done on the emulator as usual — when source A fills the screen (borderless fullscreen), the overlay covers the screen with it. Exclusive fullscreen, which does not allow another window on top, and native fullscreen Spaces on macOS may not accept an overlay; the independent mode is the fallback there.
-- The output size in this mode is source A's picture size; to see a larger picture, enlarge the emulator window itself.
-- The overlay draws the **full composite** (see "Compositing"): source A's picture also arrives via capture, with the usual latency of 1–2 frames. No separate rendering that leaves source A native is provided.
+- The overlay follows the foreground: it tracks moves and resizes, hides when the foreground is minimized or fully covered by other windows, and reappears with it. Maximizing and fullscreen are done on the emulator as usual — when the foreground fills the screen (borderless fullscreen), the overlay covers the screen with it. Exclusive fullscreen, which does not allow another window on top, and native fullscreen Spaces on macOS may not accept an overlay; the independent mode is the fallback there.
+- The output size in this mode is the foreground's picture size; to see a larger picture, enlarge the emulator window itself.
+- The overlay draws the **full composite** (see "Compositing"): the foreground's picture also arrives via capture, with the usual latency of 1–2 frames. No separate rendering that leaves the foreground native is provided.
 - Following a move or resize can lag by a frame, which may briefly show at the edges. On Wayland this mode is largely unavailable: the compositor restricts reading other windows' positions, placing windows at absolute positions, and always-on-top behavior. Use the independent mode on Wayland.
 
 **Independent output window.** The composite is shown in its own window, which can be placed anywhere, including on another monitor.
@@ -82,7 +82,7 @@ The compositing, cropping, and settings code is shared C++ code. Only the window
 
 ## Prototype scope
 
-The current prototype implements capture, numeric cropping, color-key compositing (exact match; on macOS a small tolerance absorbs the capture side's lift of pure black), the attached overlay and the independent output window, following source A when it moves, a settings GUI (opened when started without arguments: pick windows from searchable lists with a live preview of both, set crops and the key color, start/stop), and the demo_earth back-layer window (4:3, adjustable brightness). Not implemented yet:
+The current prototype implements capture, numeric cropping, color-key compositing (exact match; on macOS a small tolerance absorbs the capture side's lift of pure black), the attached overlay and the independent output window, following the foreground when it moves, a settings GUI (opened when started without arguments: pick windows from searchable lists with a live preview of both, set crops and the key color, start/stop), and the demo_earth back-layer window (4:3, adjustable brightness). Not implemented yet:
 
 - Automatic picture-area detection (including per-emulator profiles)
 - Settings persistence and a tray icon
@@ -103,7 +103,7 @@ These are excluded from version 1 but should not be designed out; they may be ad
 ## Decisions and open questions
 
 - **Automatic detection:** decided — included in version 1, profile-first (see "Cropping").
-- **Display:** decided — two modes: an attached overlay over source A's picture area (primary) and an independent output window (the fallback for Wayland, exclusive fullscreen, and placing the composite separately, for example on another monitor). Both modes draw the full composite only; a "key-hole" rendering that would draw source B only at source A's key color and leave source A native is not provided — hardware superimpose only ever places the external picture behind the computer's picture, and the full composite reproduces that with a single uniform latency.
+- **Display:** decided — two modes: an attached overlay over the foreground's picture area (primary) and an independent output window (the fallback for Wayland, exclusive fullscreen, and placing the composite separately, for example on another monitor). Both modes draw the full composite only; a "key-hole" rendering that would draw the background only at the foreground's key color and leave the foreground native is not provided — hardware superimpose only ever places the external picture behind the computer's picture, and the full composite reproduces that with a single uniform latency.
 - **Input:** decided for version 1 — neither display mode takes keyboard focus, and the attached overlay is click-through, so input stays with the source window and no forwarding is needed. A control mode with input forwarding remains a later candidate; how far forwarding can go differs a lot per platform (macOS can post events to a specific process, Windows synthetic input goes to the focused window, and Wayland deliberately restricts injection into other windows). A virtual gamepad / virtual HID device is a further focus-independent candidate.
 - **License:** undecided while the repository is private (all rights reserved). The direction is to keep commercial use possible: the project's own license candidates for a public release are Apache License 2.0 or MIT, and copyleft dependencies are avoided so the choice stays open. (GLFW's zlib-style license is fine; GStreamer is LGPL and only a capture-prototype candidate, and the final capture backends are native.)
 

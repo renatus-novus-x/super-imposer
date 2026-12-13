@@ -18,8 +18,7 @@
 //                      [--capture auto|wgc|print]
 //                      [--pos X,Y]  (initial position, --window mode)
 // Sources are found by window title substring: "XEiJ" (front, keyed)
-// and "EARTH (demo)" (back, the demo_earth window) by default. See tools/test_source_win.cpp for
-// test windows.
+// and "EARTH (demo)" (back, the demo_earth window) by default.
 
 #ifndef WINVER
 #define WINVER 0x0A00         // Windows 10 (per-monitor DPI awareness)

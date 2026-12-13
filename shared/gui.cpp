@@ -52,15 +52,15 @@ namespace {
 const char* const kStrJa[GUI_STR_COUNT] = {
     "合成する窓を選んでください",
     "更新",
-    "前面",
-    "背面",
+    "前景",
+    "背景",
     "窓が見つかりません。対象のアプリを起動してから「更新」を押してください。",
     "画面収録の許可がないため、他のアプリの窓が表示されません。システム設定 → "
     "プライバシーとセキュリティ → 画面収録 で super-imposer "
     "を許可してから、「更新」を押してください。",
     "詳細設定",
-    "切り取り（前面）",
-    "切り取り（背面）",
+    "切り取り（前景）",
+    "切り取り（背景）",
     "w / h の 0 は「端まで」です。",
     "抜き色",
     "黒",
@@ -76,8 +76,8 @@ const char* const kStrJa[GUI_STR_COUNT] = {
     "合成を開始",
     "停止",
     "合成中",
-    "（閉じられたため、前面のみ表示しています）",
-    "前面の窓を閉じると、アプリケーションも終了します。",
+    "（閉じられたため、前景のみ表示しています）",
+    "前景の窓を閉じると、アプリケーションも終了します。",
     "言語",
     "相当する引数: ",
     "選択していた窓が閉じられました。一覧から選び直してください。",
@@ -100,8 +100,8 @@ const char* const kStrJa[GUI_STR_COUNT] = {
 const char* const kStrEn[GUI_STR_COUNT] = {
     "Select the windows to composite",
     "Refresh",
-    "Front",
-    "Back",
+    "Foreground",
+    "Background",
     "No windows found. Start the target apps, then press Refresh.",
     "Other apps' windows are hidden because Screen Recording "
     "permission is not granted. Allow super-imposer under System "
