@@ -20,19 +20,16 @@
 // see tools/assets/CREDITS.txt for their provenance.
 //
 // Controls: drag = orbit, wheel = zoom, space = pause rotation,
-// 1/2/3 = toggle stars / clouds / atmosphere, R = reset view,
-// right-click = brightness menu (0.0-1.0 in 0.1 steps). The
-// brightness scales the whole picture; 1.0 is the unscaled render
-// and the default 0.5 is dimmer, to sit behind the Human68k screen
-// as a moving wallpaper without competing with it.
+// 1/2/3 = toggle stars / clouds / atmosphere, R = reset view.
+// Dimming the background is super-imposer's job (its background
+// brightness setting), so this demo always renders unscaled.
 // A future serial link (X68000 side) is expected to drive the view
 // parameters in struct ViewState from outside; keep them together.
 //
 // Options: --speed N (rotation speed multiplier, default 1),
 //          --size WxH (default 960x720, 4:3 like the X68000 screen
 //          it backs), --still (no rotation),
-//          --spin0 DEG (initial rotation; 140 shows Europe at night),
-//          --brightness N (0.0-1.0, default 0.5).
+//          --spin0 DEG (initial rotation; 140 shows Europe at night).
 
 #ifdef _WIN32
 #define NOMINMAX
@@ -84,7 +81,6 @@ struct ViewState {
     bool showStars = true;
     bool showClouds = true;
     bool showAtmo = true;
-    double brightness = 0.5;   // 1.0 = unscaled render
 };
 
 ViewState g_view;
@@ -92,10 +88,7 @@ double g_speed = 1.0;
 bool g_still = false;
 bool g_dragging = false;
 double g_lastX = 0.0, g_lastY = 0.0;
-double g_cursorX = 0.0, g_cursorY = 0.0;
 int g_winW = 960, g_winH = 720;   // window (not framebuffer) size
-bool g_menuOpen = false;
-double g_menuX = 0.0, g_menuY = 0.0;  // menu top-left, window coords
 
 GLuint g_texDay = 0, g_texNight = 0, g_texSpec = 0, g_texCloud = 0;
 GLuint g_texGlow = 0, g_texHalo = 0;
@@ -450,146 +443,6 @@ void setMaterial(const float* diffuse, const float* ambient,
     glMaterialfv(GL_FRONT, GL_EMISSION, black);
 }
 
-// --- brightness menu -------------------------------------------------
-// A tiny 5x7 bitmap font (digits, '.', and the letters of
-// "BRIGHTNESS") so the right-click menu needs no font machinery.
-const unsigned char* glyphFor(char c) {
-    static const unsigned char digits[10][7] = {
-        {0x0E,0x11,0x13,0x15,0x19,0x11,0x0E},  // 0
-        {0x04,0x0C,0x04,0x04,0x04,0x04,0x0E},  // 1
-        {0x0E,0x11,0x01,0x02,0x04,0x08,0x1F},  // 2
-        {0x1F,0x02,0x04,0x02,0x01,0x11,0x0E},  // 3
-        {0x02,0x06,0x0A,0x12,0x1F,0x02,0x02},  // 4
-        {0x1F,0x10,0x1E,0x01,0x01,0x11,0x0E},  // 5
-        {0x06,0x08,0x10,0x1E,0x11,0x11,0x0E},  // 6
-        {0x1F,0x01,0x02,0x04,0x08,0x08,0x08},  // 7
-        {0x0E,0x11,0x11,0x0E,0x11,0x11,0x0E},  // 8
-        {0x0E,0x11,0x11,0x0F,0x01,0x02,0x0C},  // 9
-    };
-    static const unsigned char dot[7] =
-        {0x00,0x00,0x00,0x00,0x00,0x0C,0x0C};
-    static const unsigned char letters[][7] = {
-        {0x1E,0x11,0x11,0x1E,0x11,0x11,0x1E},  // B
-        {0x1E,0x11,0x11,0x1E,0x14,0x12,0x11},  // R
-        {0x0E,0x04,0x04,0x04,0x04,0x04,0x0E},  // I
-        {0x0E,0x11,0x10,0x17,0x11,0x11,0x0F},  // G
-        {0x11,0x11,0x11,0x1F,0x11,0x11,0x11},  // H
-        {0x1F,0x04,0x04,0x04,0x04,0x04,0x04},  // T
-        {0x11,0x19,0x15,0x13,0x11,0x11,0x11},  // N
-        {0x1F,0x10,0x10,0x1E,0x10,0x10,0x1F},  // E
-        {0x0F,0x10,0x10,0x0E,0x01,0x01,0x1E},  // S
-    };
-    if (c >= '0' && c <= '9') return digits[c - '0'];
-    if (c == '.') return dot;
-    const char* order = "BRIGHTNES";
-    for (int i = 0; order[i]; ++i)
-        if (order[i] == c) return letters[i];
-    return dot;
-}
-
-void drawText(double x, double y, const char* text, double scale) {
-    glBegin(GL_QUADS);
-    for (const char* p = text; *p; ++p, x += 6.0 * scale) {
-        const unsigned char* g = glyphFor(*p);
-        for (int row = 0; row < 7; ++row)
-            for (int col = 0; col < 5; ++col)
-                if (g[row] & (0x10 >> col)) {
-                    double px = x + col * scale, py = y + row * scale;
-                    glVertex2d(px, py);
-                    glVertex2d(px + scale, py);
-                    glVertex2d(px + scale, py + scale);
-                    glVertex2d(px, py + scale);
-                }
-    }
-    glEnd();
-}
-
-const double kMenuW = 176.0, kMenuTitleH = 32.0, kMenuItemH = 28.0;
-const int kMenuItems = 11;  // 1.0, 0.9, ..., 0.0
-
-double menuHeight() { return kMenuTitleH + kMenuItems * kMenuItemH + 6.0; }
-double menuItemValue(int i) { return 1.0 - 0.1 * i; }
-
-// Item index under (x, y) in window coords, or -1.
-int menuItemAt(double x, double y) {
-    if (!g_menuOpen) return -1;
-    if (x < g_menuX || x >= g_menuX + kMenuW) return -1;
-    double rel = y - g_menuY - kMenuTitleH;
-    if (rel < 0) return -1;
-    int i = static_cast<int>(rel / kMenuItemH);
-    return (i < kMenuItems) ? i : -1;
-}
-
-void quad2d(double x, double y, double w, double h) {
-    glBegin(GL_QUADS);
-    glVertex2d(x, y);
-    glVertex2d(x + w, y);
-    glVertex2d(x + w, y + h);
-    glVertex2d(x, y + h);
-    glEnd();
-}
-
-// Dim the finished scene to g_view.brightness, then draw the
-// brightness menu (undimmed) on top. Window-coordinate ortho.
-void drawOverlay() {
-    glMatrixMode(GL_PROJECTION);
-    glLoadIdentity();
-    glOrtho(0, g_winW, g_winH, 0, -1, 1);
-    glMatrixMode(GL_MODELVIEW);
-    glLoadIdentity();
-    glDisable(GL_DEPTH_TEST);
-    glDisable(GL_LIGHTING);
-    glDisable(GL_TEXTURE_2D);
-    glEnable(GL_BLEND);
-    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-
-    if (g_view.brightness < 1.0) {
-        glColor4d(0, 0, 0, 1.0 - g_view.brightness);
-        quad2d(0, 0, g_winW, g_winH);
-    }
-
-    if (g_menuOpen) {
-        double mh = menuHeight();
-        glColor4d(0.09, 0.11, 0.17, 0.94);
-        quad2d(g_menuX, g_menuY, kMenuW, mh);
-        glColor4d(0.45, 0.55, 0.75, 1.0);
-        glBegin(GL_LINE_LOOP);
-        glVertex2d(g_menuX, g_menuY);
-        glVertex2d(g_menuX + kMenuW, g_menuY);
-        glVertex2d(g_menuX + kMenuW, g_menuY + mh);
-        glVertex2d(g_menuX, g_menuY + mh);
-        glEnd();
-        glColor4d(0.65, 0.75, 0.95, 1.0);
-        drawText(g_menuX + 16, g_menuY + 9, "BRIGHTNESS", 2.0);
-        int hover = menuItemAt(g_cursorX, g_cursorY);
-        for (int i = 0; i < kMenuItems; ++i) {
-            double iy = g_menuY + kMenuTitleH + i * kMenuItemH;
-            if (i == hover) {
-                glColor4d(0.20, 0.35, 0.65, 1.0);
-                quad2d(g_menuX + 3, iy, kMenuW - 6, kMenuItemH);
-            }
-            double v = menuItemValue(i);
-            bool current = std::fabs(g_view.brightness - v) < 0.051;
-            if (current) {  // dot marking the current value
-                glColor4d(1.0, 0.85, 0.35, 1.0);
-                quad2d(g_menuX + 14, iy + kMenuItemH / 2 - 3, 6, 6);
-            }
-            char label[8];
-            std::snprintf(label, sizeof(label), "%.1f", v);
-            glColor4d(1, 1, 1, 1);
-            drawText(g_menuX + 34, iy + 7, label, 2.0);
-            // A bar showing the level, next to the number.
-            glColor4d(0.35, 0.45, 0.65, 1.0);
-            quad2d(g_menuX + 84, iy + kMenuItemH / 2 - 3, 76, 6);
-            glColor4d(0.85, 0.90, 1.0, 1.0);
-            quad2d(g_menuX + 84, iy + kMenuItemH / 2 - 3, 76 * v, 6);
-        }
-    }
-    glDisable(GL_BLEND);
-    glEnable(GL_DEPTH_TEST);
-    glColor4f(1, 1, 1, 1);
-}
-
 void render(int width, int height) {
     glViewport(0, 0, width, height);
     glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
@@ -786,15 +639,13 @@ void render(int width, int height) {
         glDisable(GL_BLEND);
     }
     glColor4f(1, 1, 1, 1);
-    drawOverlay();
 }
 
 void onKey(GLFWwindow* win, int key, int, int action, int) {
     if (action != GLFW_PRESS) return;
     switch (key) {
         case GLFW_KEY_ESCAPE:
-            if (g_menuOpen) g_menuOpen = false;
-            else glfwSetWindowShouldClose(win, 1);
+            glfwSetWindowShouldClose(win, 1);
             break;
         case GLFW_KEY_SPACE: g_view.paused = !g_view.paused; break;
         case GLFW_KEY_1: g_view.showStars = !g_view.showStars; break;
@@ -812,33 +663,13 @@ void onKey(GLFWwindow* win, int key, int, int action, int) {
 void onMouseButton(GLFWwindow* win, int button, int action, int) {
     double x = 0, y = 0;
     glfwGetCursorPos(win, &x, &y);
-    if (button == GLFW_MOUSE_BUTTON_RIGHT && action == GLFW_PRESS) {
-        // Open (or move) the brightness menu, kept inside the window.
-        g_menuX = x;
-        g_menuY = y;
-        if (g_menuX + kMenuW > g_winW) g_menuX = g_winW - kMenuW;
-        if (g_menuY + menuHeight() > g_winH)
-            g_menuY = g_winH - menuHeight();
-        if (g_menuX < 0) g_menuX = 0;
-        if (g_menuY < 0) g_menuY = 0;
-        g_menuOpen = true;
-        return;
-    }
     if (button != GLFW_MOUSE_BUTTON_LEFT) return;
-    if (action == GLFW_PRESS && g_menuOpen) {
-        int i = menuItemAt(x, y);
-        if (i >= 0) g_view.brightness = menuItemValue(i);
-        g_menuOpen = false;
-        return;  // the click was for the menu, not a drag
-    }
     g_dragging = (action == GLFW_PRESS);
     g_lastX = x;
     g_lastY = y;
 }
 
 void onCursor(GLFWwindow*, double x, double y) {
-    g_cursorX = x;
-    g_cursorY = y;
     if (g_dragging) {
         g_view.lonOffset += (x - g_lastX) * 0.25;
         g_view.latOffset += (y - g_lastY) * 0.25;
@@ -875,11 +706,6 @@ int main(int argc, char** argv) {
             g_still = true;
         } else if (std::strcmp(argv[i], "--spin0") == 0 && i + 1 < argc) {
             g_view.spinDeg = g_view.cloudDeg = std::atof(argv[++i]);
-        } else if (std::strcmp(argv[i], "--brightness") == 0 &&
-                   i + 1 < argc) {
-            g_view.brightness = std::atof(argv[++i]);
-            if (g_view.brightness < 0.0) g_view.brightness = 0.0;
-            if (g_view.brightness > 1.0) g_view.brightness = 1.0;
         }
     }
 

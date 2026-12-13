@@ -44,6 +44,7 @@ uint8_t g_keyR = 0, g_keyG = 0, g_keyB = 0;
 Crop g_cropA{0, 28, 0, 0};
 Crop g_cropB{0, 0, 0, 0};
 int g_aspectMode = 0;  // 0 = fit (black bars), 1 = stretch
+float g_bgBrightness = 1.0f;  // background brightness 0..1
 const char* g_titleA = "XEiJ";
 const char* g_titleB = "EARTH (demo)";
 
@@ -75,7 +76,8 @@ void uploadTexture(GLuint tex, const Frame& f, int& texW, int& texH) {
 // viewport aspect differs. Mode 1 (stretch): fill the viewport,
 // changing the aspect ratio. Mode 2 (fill): crop via texture
 // coordinates so the picture covers the viewport undistorted.
-void drawQuad(GLuint tex, int texW, int texH, int viewW, int viewH, int mode) {
+void drawQuad(GLuint tex, int texW, int texH, int viewW, int viewH, int mode,
+              float brightness = 1.0f) {
     float u0 = 0.0f, v0 = 0.0f, u1 = 1.0f, v1 = 1.0f;
     float x0 = -1.0f, y0 = -1.0f, x1 = 1.0f, y1 = 1.0f;
     if (mode == 0 && texW > 0 && texH > 0 && viewW > 0 && viewH > 0) {
@@ -105,12 +107,14 @@ void drawQuad(GLuint tex, int texW, int texH, int viewW, int viewH, int mode) {
         }
     }
     glBindTexture(GL_TEXTURE_2D, tex);
+    glColor3f(brightness, brightness, brightness);
     glBegin(GL_QUADS);
     glTexCoord2f(u0, v1); glVertex2f(x0, y0);
     glTexCoord2f(u1, v1); glVertex2f(x1, y0);
     glTexCoord2f(u1, v0); glVertex2f(x1, y1);
     glTexCoord2f(u0, v0); glVertex2f(x0, y1);
     glEnd();
+    glColor3f(1.0f, 1.0f, 1.0f);
 }
 
 // Make the GLFW window click-through and unwilling to take keyboard
@@ -320,7 +324,8 @@ int runGuiMode() {
                 glClear(GL_COLOR_BUFFER_BIT);
                 if (!st.bGone && texBW > 0)
                     drawQuad(texB, texBW, texBH, viewW, viewH,
-                             st.aspectMode == 1 ? 1 : 2);
+                             st.aspectMode == 1 ? 1 : 2,
+                             st.bgBrightness);
                 if (texAW > 0)
                     drawQuad(texA, texAW, texAH, viewW, viewH,
                              st.aspectMode);
@@ -354,6 +359,7 @@ void printUsage() {
         "  --key RRGGBB      key color of A (default 000000)\n"
         "  --window          independent output window (default: overlay on A)\n"
         "  --aspect MODE     fit (black bars, default) or stretch\n"
+        "  --bg-brightness N background brightness 0.0-1.0 (default 1.0)\n"
         "  --version         print version and exit\n"
         "  --help            print this help and exit\n",
         SUPER_IMPOSER_VERSION, SUPER_IMPOSER_BUILD_STAMP);
@@ -385,6 +391,11 @@ int main(int argc, char** argv) {
         } else if (std::strcmp(argv[i], "--aspect") == 0 && i + 1 < argc) {
             g_aspectMode =
                 std::strcmp(argv[++i], "stretch") == 0 ? 1 : 0;
+        } else if (std::strcmp(argv[i], "--bg-brightness") == 0 &&
+                   i + 1 < argc) {
+            g_bgBrightness = static_cast<float>(std::atof(argv[++i]));
+            if (g_bgBrightness < 0.0f) g_bgBrightness = 0.0f;
+            if (g_bgBrightness > 1.0f) g_bgBrightness = 1.0f;
         } else if (std::strcmp(argv[i], "--key") == 0 && i + 1 < argc) {
             unsigned int v = 0;
             std::sscanf(argv[++i], "%x", &v);
@@ -521,7 +532,8 @@ int main(int argc, char** argv) {
         glClear(GL_COLOR_BUFFER_BIT);
         if (!bGone && texBW > 0)  // back layer first
             drawQuad(texB, texBW, texBH, viewW, viewH,
-                     g_aspectMode == 1 ? 1 : 2);
+                     g_aspectMode == 1 ? 1 : 2,
+                     g_bgBrightness);
         if (texAW > 0)  // front layer (keyed) on top
             drawQuad(texA, texAW, texAH, viewW, viewH, g_aspectMode);
         glfwSwapBuffers(win);

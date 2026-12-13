@@ -30,7 +30,7 @@ The settings window shows a live preview of the two selected windows while you p
 
 ## Demo
 
-An example composite: a game running in XEiJ (the foreground) over the demo_earth window (the background), which draws the Earth. The black of the foreground becomes transparent through the key color. demo_earth opens a 4:3 window; its brightness is adjustable from the right-click menu or with `--brightness 0.0` to `1.0` (default 0.5, dim enough to sit behind the game as a moving wallpaper).
+An example composite: a game running in XEiJ (the foreground) over the demo_earth window (the background), which draws the Earth. The black of the foreground becomes transparent through the key color. demo_earth opens a 4:3 window. The background brightness is adjusted on the super-imposer side, in the settings GUI (Advanced → Background brightness) or with `--bg-brightness 0.0` to `1.0`. Put a video window such as YouTube in the background and dim it, and you can work in Human68k while watching television, just like the original.
 
 ![Composite](docs/images/demo-composite.gif)
 
@@ -102,6 +102,7 @@ Started without arguments, the program opens a settings GUI: pick the front and 
 | `--key RRGGBB` | Key color (made transparent in the front layer) | `000000` (black) |
 | `--window` | Use the independent output window instead of the attached overlay | overlay |
 | `--aspect fit\|stretch` | How to scale when resolutions/aspect ratios differ: `fit` keeps the aspect with black bars, `stretch` fills by changing it | `fit` |
+| `--bg-brightness N` | Background brightness (0.0–1.0) | `1.0` |
 | `--capture auto\|wgc\|print` (Windows only) | Capture backend: `wgc` = Windows Graphics Capture, `print` = PrintWindow, `auto` = try wgc, fall back to print | `auto` |
 | `--version` | Print the version and build date/time, then exit | — |
 | `--help` | Print usage, then exit | — |

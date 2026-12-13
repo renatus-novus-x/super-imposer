@@ -50,7 +50,7 @@ Press the start button. An overlay appears exactly over the foreground window, i
 - **A window is missing from the list**: press the refresh button at the top right. Minimized windows may not be listed.
 - **The crop rectangle is off**: emulator windows include a menu bar and the like, so the picture area can be cropped numerically (left, top, width, height) under "Advanced" settings, with the yellow frame in the preview showing the result.
 - **Black does not become transparent**: the default key color is black (`000000`). If the foreground background is not black, change the key color under "Advanced". A checkbox there can also show the keyed-out area as a checkerboard.
-- **The background is too bright**: demo_earth's brightness is adjustable from its right-click menu (default 0.5). A dimmer setting suits a background.
+- **The background is too bright**: dim it with Advanced → Background brightness in the settings GUI. A dimmer setting suits a background.
 - **Show the result on another monitor**: switch the display mode under "Advanced" to the independent output window.
 
 ## Starting from the command line

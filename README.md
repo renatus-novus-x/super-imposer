@@ -30,7 +30,7 @@ super-imposer は、エミュレータに一切手を入れず、この体験を
 
 ## デモ
 
-XEiJ 上のゲーム画面（前景）を、地球を描くデモ窓 demo_earth（背景）の上に重ねた合成例です。前景の黒がキー色で透明になります。demo_earth は 4:3 の窓で、明るさは右クリックメニューまたは `--brightness 0.0`〜`1.0` で調整できます（既定 0.5、背景として控えめな明るさです）。
+XEiJ 上のゲーム画面（前景）を、地球を描くデモ窓 demo_earth（背景）の上に重ねた合成例です。前景の黒がキー色で透明になります。demo_earth は 4:3 の窓です。背景の明るさは super-imposer 側の設定 GUI（詳細設定「背景の明るさ」）または `--bg-brightness 0.0`〜`1.0` で調整できます。背景に YouTube などの動画窓を置いて、昔のようにテレビを見ながら Human68k で作業する、といった使い方でも、背景を暗くして前景を見やすくできます。
 
 ![合成結果](docs/images/demo-composite.gif)
 
@@ -102,6 +102,7 @@ make GLFW_PREFIX=/usr XCOMP_PREFIX=/usr   # -> super-imposer / demo_earth
 | `--key RRGGBB` | キー色（前景レイヤで透明になる色） | `000000`（黒） |
 | `--window` | 貼り付きオーバーレイではなく独立出力ウィンドウにする | オーバーレイ |
 | `--aspect fit\|stretch` | 解像度・アスペクト比が合わない場合の合わせ方。`fit`＝アスペクト比を保ち黒帯、`stretch`＝引き伸ばし | `fit` |
+| `--bg-brightness N` | 背景の明るさ（0.0〜1.0） | `1.0` |
 | `--capture auto\|wgc\|print`（Windows のみ） | 取り込みバックエンド。`wgc`＝Windows Graphics Capture、`print`＝PrintWindow、`auto`＝wgc を試し、だめなら print | `auto` |
 | `--version` | バージョンとビルド日時を表示して終了 | ― |
 | `--help` | 使い方を表示して終了 | ― |

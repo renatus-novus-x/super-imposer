@@ -70,6 +70,7 @@ const char* const kStrJa[GUI_STR_COUNT] = {
     "アスペクト比",
     "黒帯（既定）",
     "引き伸ばし",
+    "背景の明るさ",
     "貼り付きオーバーレイ",
     "独立ウィンドウ",
     "取り込み",
@@ -122,6 +123,7 @@ const char* const kStrEn[GUI_STR_COUNT] = {
     "Aspect",
     "Black bars (default)",
     "Stretch",
+    "Background brightness",
     "Attached overlay",
     "Independent window",
     "Capture",
@@ -1090,6 +1092,12 @@ void guiDrawFrame(GLFWwindow* win, GuiState& st, const GuiCallbacks& cb) {
             ImGui::RadioButton(S(STR_ASPECT_FIT), &st.aspectMode, 0);
             ImGui::SameLine();
             ImGui::RadioButton(S(STR_ASPECT_STRETCH), &st.aspectMode, 1);
+
+            ImGui::TextUnformatted(S(STR_BG_BRIGHTNESS));
+            ImGui::SameLine(150.0f);
+            ImGui::SetNextItemWidth(220.0f);
+            ImGui::SliderFloat("##bgbrightness", &st.bgBrightness,
+                               0.0f, 1.0f, "%.2f");
 
             if (st.showCaptureMode) {
                 ImGui::TextUnformatted(S(STR_CAPTURE));
