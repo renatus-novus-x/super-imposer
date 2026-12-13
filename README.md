@@ -50,6 +50,10 @@ XEiJ 上のゲーム画面（前景）を、地球を描くデモ窓 demo_earth�
 
 スクリーンショット付きの手順は [docs/tutorial.md](docs/tutorial.md) を参照してください。前景に XEiJ、背景に同梱の demo_earth を使って、窓の選択から合成開始までを説明しています。
 
+同じ手順を収録した字幕付き動画（約68秒）です。Human68k の起動画面から合成開始までを等倍速で見られます。
+
+https://github.com/user-attachments/assets/876de267-0ff9-4c9f-953d-ff6f54d3eb13
+
 ## ビルドと実行
 
 ### Windows

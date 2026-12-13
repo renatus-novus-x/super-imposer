@@ -50,6 +50,10 @@ The game footage in the demo is from Gradius (Konami); all rights belong to the 
 
 See [docs/tutorial.en.md](docs/tutorial.en.md) for a step-by-step walkthrough with screenshots, from picking the windows to starting the composite, using XEiJ as the foreground and the bundled demo_earth as the background.
 
+The same steps as a captioned video (about 68 seconds, Japanese captions), from the Human68k boot screen to the start of the composite, at real speed.
+
+https://github.com/user-attachments/assets/876de267-0ff9-4c9f-953d-ff6f54d3eb13
+
 ## Building and running
 
 ### Windows
