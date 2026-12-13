@@ -36,6 +36,7 @@
 #include <GLFW/glfw3native.h>
 
 #import <Cocoa/Cocoa.h>
+#include <ApplicationServices/ApplicationServices.h>
 #include <CoreGraphics/CGRemoteOperation.h>  // CGPreflightScreenCaptureAccess
 
 #include <cstdio>
@@ -180,6 +181,167 @@ void activateOwnerApp(MacCapture& cap) {
         [app activateWithOptions:NSApplicationActivateIgnoringOtherApps];
 }
 
+// Tuck the background window under the foreground window (macOS).
+// Moving another app's window needs the Accessibility permission;
+// without it we ask once (system prompt) and otherwise do nothing.
+// The window is matched by CGWindowID through the private
+// _AXUIElementGetWindow, falling back to geometry matching.
+// Lowering is not available via Accessibility, so after moving we
+// re-activate the foreground app, which brings it in front.
+extern "C" AXError _AXUIElementGetWindow(AXUIElementRef, CGWindowID*);
+
+bool tuckBackgroundUnderForeground(MacCapture& capA, MacCapture& capB) {
+    NSDictionary* opts = @{(__bridge id)kAXTrustedCheckOptionPrompt: @YES};
+    if (!AXIsProcessTrustedWithOptions((__bridge CFDictionaryRef)opts)) {
+        std::fprintf(stderr,
+                     "super-imposer: tuck-bg needs the Accessibility "
+                     "permission (System Settings > Privacy & Security "
+                     "> Accessibility); skipping\n");
+        return false;
+    }
+    int ax = 0, ay = 0, aw = 0, ah = 0;
+    int bx = 0, by = 0, bw = 0, bh = 0;
+    if (!capA.geometry(ax, ay, aw, ah) || !capB.geometry(bx, by, bw, bh))
+        return false;
+    int pid = capB.ownerPid();
+    if (pid <= 0)
+        return false;
+    AXUIElementRef app = AXUIElementCreateApplication(pid);
+    if (!app)
+        return false;
+    CFArrayRef windows = nullptr;
+    AXUIElementCopyAttributeValues(app, kAXWindowsAttribute, 0, 100,
+                                   &windows);
+    bool moved = false;
+    if (windows) {
+        AXUIElementRef target = nullptr;
+        const CFIndex n = CFArrayGetCount(windows);
+        for (CFIndex i = 0; i < n && !target; ++i) {
+            AXUIElementRef w =
+                (AXUIElementRef)CFArrayGetValueAtIndex(windows, i);
+            CGWindowID wid = 0;
+            if (_AXUIElementGetWindow(w, &wid) == kAXErrorSuccess &&
+                wid == capB.windowID())
+                target = w;
+        }
+        if (!target) {  // fallback: match by position and size
+            for (CFIndex i = 0; i < n && !target; ++i) {
+                AXUIElementRef w =
+                    (AXUIElementRef)CFArrayGetValueAtIndex(windows, i);
+                CFTypeRef posRef = nullptr, sizeRef = nullptr;
+                CGPoint p = {0, 0};
+                CGSize s = {0, 0};
+                if (AXUIElementCopyAttributeValue(
+                        w, kAXPositionAttribute, &posRef) ==
+                        kAXErrorSuccess &&
+                    AXUIElementCopyAttributeValue(
+                        w, kAXSizeAttribute, &sizeRef) == kAXErrorSuccess &&
+                    AXValueGetValue((AXValueRef)posRef,
+                                    kAXValueTypeCGPoint, &p) &&
+                    AXValueGetValue((AXValueRef)sizeRef,
+                                    kAXValueTypeCGSize, &s) &&
+                    (int)p.x == bx && (int)p.y == by &&
+                    (int)s.width == bw && (int)s.height == bh)
+                    target = w;
+                if (posRef) CFRelease(posRef);
+                if (sizeRef) CFRelease(sizeRef);
+            }
+        }
+        if (target) {
+            CGPoint dest = {(CGFloat)ax, (CGFloat)ay};
+            AXValueRef v =
+                AXValueCreate(kAXValueTypeCGPoint, &dest);
+            if (v) {
+                moved = AXUIElementSetAttributeValue(
+                            target, kAXPositionAttribute, v) ==
+                        kAXErrorSuccess;
+                CFRelease(v);
+            }
+        }
+        CFRelease(windows);
+    }
+    CFRelease(app);
+    if (moved)
+        activateOwnerApp(capA);  // foreground back in front
+    return moved;
+}
+
+// Startup permission flow (macOS), following the pattern of common
+// macOS utilities: explain why each permission is needed, let the
+// user open the exact System Settings pane, and trigger the system
+// prompt so this app appears in that pane's list.
+//   - Screen Recording: required to list and capture windows.
+//   - Accessibility: required to tuck the background window under
+//     the foreground window.
+bool macUiIsJapanese() {
+    NSString* lang = [[NSLocale preferredLanguages] firstObject];
+    return lang && [lang hasPrefix:@"ja"];
+}
+
+void openPrivacyPane(NSString* pane) {
+    NSString* url = [NSString stringWithFormat:
+        @"x-apple.systempreferences:com.apple.preference.security?%@",
+        pane];
+    [[NSWorkspace sharedWorkspace] openURL:[NSURL URLWithString:url]];
+}
+
+void requestOnePermission(bool japanese, NSString* titleJa,
+                          NSString* titleEn, NSString* bodyJa,
+                          NSString* bodyEn, NSString* pane) {
+    NSAlert* alert = [[NSAlert alloc] init];
+    [alert setAlertStyle:NSAlertStyleInformational];
+    [alert setMessageText:japanese ? titleJa : titleEn];
+    [alert setInformativeText:japanese ? bodyJa : bodyEn];
+    [alert addButtonWithTitle:japanese ? @"システム設定を開く"
+                                       : @"Open System Settings"];
+    [alert addButtonWithTitle:japanese ? @"あとで" : @"Later"];
+    [NSApp activateIgnoringOtherApps:YES];
+    if ([alert runModal] == NSAlertFirstButtonReturn)
+        openPrivacyPane(pane);
+    [alert release];
+}
+
+void requestMacPermissionsAtStartup() {
+    const bool ja = macUiIsJapanese();
+    if (!CGPreflightScreenCaptureAccess()) {
+        // Adds this app to the Screen Recording list (and may show
+        // the system prompt itself).
+        CGRequestScreenCaptureAccess();
+        requestOnePermission(
+            ja,
+            @"画面収録の許可が必要です",
+            @"Screen Recording permission is needed",
+            @"super-imposer は、合成する2つの窓の一覧表示と取り込みに"
+            @"「画面収録」の許可を使います。システム設定の"
+            @"「プライバシーとセキュリティ → 画面収録」で "
+            @"super-imposer-mac を有効にしてください。"
+            @"許可した後はプログラムを再起動してください。",
+            @"super-imposer uses Screen Recording permission to list "
+            @"and capture the two windows it composites. Enable "
+            @"super-imposer-mac under System Settings -> Privacy & "
+            @"Security -> Screen Recording, then restart the program.",
+            @"Privacy_ScreenCapture");
+    }
+    if (!AXIsProcessTrusted()) {
+        NSDictionary* opts =
+            @{(__bridge id)kAXTrustedCheckOptionPrompt: @YES};
+        AXIsProcessTrustedWithOptions((__bridge CFDictionaryRef)opts);
+        requestOnePermission(
+            ja,
+            @"アクセシビリティの許可が必要です",
+            @"Accessibility permission is needed",
+            @"super-imposer は、背景窓を前景窓の下に回す機能に"
+            @"「アクセシビリティ」の許可を使います。システム設定の"
+            @"「プライバシーとセキュリティ → アクセシビリティ」で "
+            @"super-imposer-mac を有効にしてください。",
+            @"super-imposer uses Accessibility permission to tuck the "
+            @"background window under the foreground window. Enable "
+            @"super-imposer-mac under System Settings -> Privacy & "
+            @"Security -> Accessibility.",
+            @"Privacy_Accessibility");
+    }
+}
+
 }  // namespace
 
 // GUI mode: started without arguments. The settings window (shared
@@ -189,14 +351,7 @@ void activateOwnerApp(MacCapture& cap) {
 // Source A closing still ends the whole application, as in CLI mode.
 // Runs inside the caller's autorelease pool.
 int runGuiMode() {
-    // --- Screen Recording permission ----------------------------
     bool havePermission = CGPreflightScreenCaptureAccess();
-    if (!havePermission) {
-        std::fprintf(stderr,
-                     "super-imposer: Screen Recording permission "
-                     "not granted; requesting...\n");
-        CGRequestScreenCaptureAccess();
-    }
 
     MacCapture capA, capB, prevA, prevB;
     Frame framePreview;
@@ -205,6 +360,10 @@ int runGuiMode() {
         std::fprintf(stderr, "glfwInit failed\n");
         return 1;
     }
+    // Explain and request Screen Recording + Accessibility, opening
+    // the matching System Settings panes (common macOS pattern).
+    requestMacPermissionsAtStartup();
+    havePermission = CGPreflightScreenCaptureAccess();
     // No OpenGL version / profile hints, as in CLI mode: the legacy
     // 2.1 context is what both the fixed-function composite and the
     // OpenGL2 ImGui backend are written against.
@@ -249,6 +408,7 @@ int runGuiMode() {
     };
 
     GuiCallbacks cb;
+    cb.canSendToBack = true;  // via Accessibility permission
     cb.enumerate = [&]() {
         std::vector<GuiWindowInfo> list;
         for (const auto& w : enumerateWindowsMac())
@@ -279,6 +439,8 @@ int runGuiMode() {
         }
         glfwMakeContextCurrent(out);
         glfwSwapInterval(1);
+        if (st.sendBgBack)
+            tuckBackgroundUnderForeground(capA, capB);
         if (overlay) {
             makePassiveOverlay(out);
             activateOwnerApp(capA);
@@ -422,7 +584,7 @@ void printUsage() {
         "  --window          independent output window (default: overlay on A)\n"
         "  --aspect MODE     fit (black bars, default) or stretch\n"
         "  --bg-brightness N background brightness 0.0-1.0 (default 1.0)\n"
-        "  --tuck-bg         tuck the background window under the foreground (Windows/Linux)\n"
+        "  --tuck-bg         tuck the background window under the foreground\n"
         "  --version         print version and exit\n"
         "  --help            print this help and exit\n",
         SUPER_IMPOSER_VERSION, SUPER_IMPOSER_BUILD_STAMP);
@@ -528,6 +690,8 @@ int main(int argc, char** argv) {
         }
         glfwMakeContextCurrent(win);
         glfwSwapInterval(1);
+        if (g_sendBgBack)
+            tuckBackgroundUnderForeground(capA, capB);
         if (overlayMode) {
             makePassiveOverlay(win);
             activateOwnerApp(capA);

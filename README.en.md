@@ -77,7 +77,7 @@ make -C mac                 # -> mac/super-imposer-mac / mac/demo_earth_mac
 ./mac/super-imposer-mac
 ```
 
-On first launch macOS asks for Screen Recording permission. Allow it in the dialog, or enable `super-imposer-mac` under System Settings -> Privacy & Security -> Screen Recording. Without it, the window list and previews stay empty. Restart the program after granting permission.
+On startup, if a permission is missing, an explanation dialog appears and can open the matching System Settings pane. Two permissions are needed: Screen Recording (to list and capture windows; without it the window list and previews stay empty; restart the program after granting it) and Accessibility (to tuck the background window under the foreground). Enable `super-imposer-mac` for both under System Settings -> Privacy & Security.
 
 ### Linux (X11)
 
@@ -102,7 +102,7 @@ Picking any of these windows in the settings GUI fills in a crop covering just t
 
 ### Tucking the background window under the foreground
 
-With a video window as the background, the same picture occupies the screen twice: the composite and the original window. Minimizing would stop the capture, so instead, enabling "Tuck background window under foreground on start" under Advanced settings (or `--tuck-bg` on the command line; off by default) moves the background window to the foreground window's top-left and sends it to the back when compositing starts, hiding it underneath. Capture continues. If the background window is larger than the foreground, the excess sticks out. Windows and Linux only; macOS cannot move other apps' windows.
+With a video window as the background, the same picture occupies the screen twice: the composite and the original window. Minimizing would stop the capture, so instead, enabling "Tuck background window under foreground on start" under Advanced settings (or `--tuck-bg` on the command line; off by default) moves the background window to the foreground window's top-left and sends it to the back when compositing starts, hiding it underneath. Capture continues. If the background window is larger than the foreground, the excess sticks out. On macOS this needs the Accessibility permission (explained at startup, with a shortcut to the settings pane).
 
 ![Tucking the background window under the foreground](docs/images/tuck-bg.png)
 
@@ -116,7 +116,7 @@ With a video window as the background, the same picture occupies the screen twic
 | `--window` | Use the independent output window instead of the attached overlay | overlay |
 | `--aspect fit\|stretch` | How to scale when resolutions/aspect ratios differ: `fit` keeps the aspect with black bars, `stretch` fills by changing it | `fit` |
 | `--bg-brightness N` | Background brightness (0.0–1.0) | `1.0` |
-| `--tuck-bg` | Tuck the background window under the foreground window on start (align top-lefts, send to back, so the same picture does not occupy the screen twice; Windows/Linux only, macOS cannot move other apps' windows) | off |
+| `--tuck-bg` | Tuck the background window under the foreground window on start (align top-lefts, send to back, so the same picture does not occupy the screen twice; needs Accessibility permission on macOS) | off |
 | `--capture auto\|wgc\|print` (Windows only) | Capture backend: `wgc` = Windows Graphics Capture, `print` = PrintWindow, `auto` = try wgc, fall back to print | `auto` |
 | `--version` | Print the version and build date/time, then exit | — |
 | `--help` | Print usage, then exit | — |
