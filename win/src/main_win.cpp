@@ -17,8 +17,8 @@
 //                      [--crop-a X,Y,W,H] [--crop-b X,Y,W,H]
 //                      [--capture auto|wgc|print]
 //                      [--pos X,Y]  (initial position, --window mode)
-// Sources are found by window title substring: "TEST-A" (front, keyed)
-// and "TEST-B" (back) by default. See tools/test_source_win.cpp for
+// Sources are found by window title substring: "XEiJ" (front, keyed)
+// and "EARTH (demo)" (back, the demo_earth window) by default. See tools/test_source_win.cpp for
 // test windows.
 
 #ifndef WINVER
@@ -51,8 +51,8 @@ uint8_t g_keyR = 0, g_keyG = 0, g_keyB = 0;
 // whole. Both can be overridden with --crop-a / --crop-b.
 Crop g_cropA{0, 28, 0, 0};
 Crop g_cropB{0, 0, 0, 0};
-const char* g_titleA = "TEST-A";
-const char* g_titleB = "TEST-B";
+const char* g_titleA = "XEiJ";
+const char* g_titleB = "EARTH (demo)";
 int g_posX = -1, g_posY = -1;  // --pos: initial position (--window mode)
 
 bool parseCrop(const char* s, Crop& c) {
@@ -378,8 +378,8 @@ void printUsage() {
         "  super-imposer            open the settings GUI\n"
         "  super-imposer [options]  composite immediately\n"
         "Options:\n"
-        "  --title-a STR     source A window title substring (default TEST-A)\n"
-        "  --title-b STR     source B window title substring (default TEST-B)\n"
+        "  --title-a STR     source A window title substring (default XEiJ)\n"
+        "  --title-b STR     source B window title substring (default EARTH (demo))\n"
         "  --crop-a X,Y,W,H  crop of A (client coordinates; W/H 0 = to the edge)\n"
         "  --crop-b X,Y,W,H  crop of B (client coordinates; W/H 0 = to the edge)\n"
         "  --key RRGGBB      key color of A (default 000000)\n"

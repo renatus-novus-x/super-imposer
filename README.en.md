@@ -96,7 +96,7 @@ Started without arguments, the program opens a settings GUI: pick the front and 
 
 | Option | Meaning | Default |
 |---|---|---|
-| `--title-a STR` / `--title-b STR` | Select a source window by title substring | `TEST-A` / `TEST-B` |
+| `--title-a STR` / `--title-b STR` | Select a source window by title substring | `XEiJ` / `EARTH (demo)` |
 | `--crop-a X,Y,W,H` / `--crop-b X,Y,W,H` | Crop rectangle (offset from the client top-left, plus size; W/H of 0 means "to the edge") | A: top 28 excluded; B: whole window |
 | `--key RRGGBB` | Key color (made transparent in the front layer) | `000000` (black) |
 | `--window` | Use the independent output window instead of the attached overlay | overlay |
@@ -120,4 +120,4 @@ with original window frames and pixel art.
 
 This project was developed with Muse, Meta's personal AI agent (builds, emulator verification, and documentation).
 
-If you are interested in a personal agent, you can try Muse here: https://muse.ai/join (enter the code RARMB6 in Settings within 48 hours of joining, and both you and I receive bonus tokens)
+If you are interested in a personal agent, you can try Muse here: https://muse.ai/join (enter the code **RARMB6** in Settings within 48 hours of joining, and both you and I receive bonus tokens)
