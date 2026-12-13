@@ -14,13 +14,15 @@ jobs:
         run: brew install glfw
       - name: Build
         run: make -C mac
+      - name: Stage distribution layout
+        run: |
+          mkdir dist
+          cp mac/super-imposer-mac mac/demo_earth_mac dist/
+          cp -r tools/assets dist/assets
       - uses: actions/upload-artifact@v4
         with:
           name: super-imposer-macos
-          path: |
-            mac/super-imposer-mac
-            mac/demo_earth_mac
-            tools/assets/
+          path: dist/
 
   macos-intel:
     runs-on: macos-15-intel
@@ -30,13 +32,15 @@ jobs:
         run: brew install glfw
       - name: Build
         run: make -C mac
+      - name: Stage distribution layout
+        run: |
+          mkdir dist
+          cp mac/super-imposer-mac mac/demo_earth_mac dist/
+          cp -r tools/assets dist/assets
       - uses: actions/upload-artifact@v4
         with:
           name: super-imposer-macos-intel
-          path: |
-            mac/super-imposer-mac
-            mac/demo_earth_mac
-            tools/assets/
+          path: dist/
 
   macos-universal:
     needs: [macos, macos-intel]
@@ -55,9 +59,9 @@ jobs:
       - name: Create universal binaries
         run: |
           mkdir universal
-          lipo -create arm64/mac/super-imposer-mac x86_64/mac/super-imposer-mac -output universal/super-imposer-mac
-          lipo -create arm64/mac/demo_earth_mac x86_64/mac/demo_earth_mac -output universal/demo_earth_mac
-          cp -r arm64/tools/assets universal/assets
+          lipo -create arm64/super-imposer-mac x86_64/super-imposer-mac -output universal/super-imposer-mac
+          lipo -create arm64/demo_earth_mac x86_64/demo_earth_mac -output universal/demo_earth_mac
+          cp -r arm64/assets universal/assets
           chmod +x universal/*
           lipo -info universal/super-imposer-mac
       - uses: actions/upload-artifact@v4

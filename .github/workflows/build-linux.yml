@@ -16,10 +16,12 @@ jobs:
           sudo apt-get install -y libglfw3-dev libxcomposite-dev libx11-dev libxext-dev libgl1-mesa-dev libglu1-mesa-dev libxrandr-dev
       - name: Build
         run: make GLFW_PREFIX=/usr XCOMP_PREFIX=/usr
+      - name: Stage distribution layout
+        run: |
+          mkdir dist
+          cp super-imposer demo_earth dist/
+          cp -r tools/assets dist/assets
       - uses: actions/upload-artifact@v4
         with:
           name: super-imposer-linux
-          path: |
-            super-imposer
-            demo_earth
-            tools/assets/
+          path: dist/

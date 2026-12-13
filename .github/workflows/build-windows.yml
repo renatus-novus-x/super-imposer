@@ -18,11 +18,13 @@ jobs:
       - uses: microsoft/setup-msbuild@v2
       - name: Build (Visual Studio, Release x64)
         run: msbuild win\super-imposer.sln /p:Configuration=Release /p:Platform=x64 /m /nologo
+      - name: Stage distribution layout
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory dist | Out-Null
+          Copy-Item win/x64/Release/super-imposer.exe, win/x64/Release/demo_earth_win.exe, win/ICON-CREDITS.txt dist/
+          Copy-Item -Recurse tools/assets dist/assets
       - uses: actions/upload-artifact@v4
         with:
           name: super-imposer-windows
-          path: |
-            win/x64/Release/super-imposer.exe
-            win/x64/Release/demo_earth_win.exe
-            win/ICON-CREDITS.txt
-            tools/assets/
+          path: dist/
