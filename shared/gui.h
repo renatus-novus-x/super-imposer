@@ -64,6 +64,7 @@ enum GuiStrId {
     STR_ASPECT_FIT,
     STR_ASPECT_STRETCH,
     STR_BG_BRIGHTNESS,
+    STR_SEND_BG_BACK,
     STR_OVERLAY,
     STR_WINDOW_MODE,
     STR_CAPTURE,
@@ -131,6 +132,7 @@ struct GuiState {
     int displayMode = 0;          // 0 = attached overlay, 1 = window
     int aspectMode = 0;           // 0 = fit (black bars), 1 = stretch
     float bgBrightness = 1.0f;    // background layer brightness 0..1
+    bool sendBgBack = false;      // move the background window under the foreground on start
     int captureMode = 0;          // 0 = auto, 1 = Graphics Capture,
                                   // 2 = PrintWindow (Windows only)
     bool showCaptureMode = false;
@@ -160,6 +162,9 @@ struct GuiCallbacks {
     // empty, in which case the preview panes show a placeholder.
     std::function<bool(bool isA, uint64_t id, GuiPreviewFrame& out)>
         grabPreview;
+    // Whether this platform can lower another app's window
+    // (Windows/Linux yes, macOS no). Gates the checkbox.
+    bool canSendToBack = false;
 };
 
 // Initialize Dear ImGui on the given GLFW window (its OpenGL context

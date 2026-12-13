@@ -52,6 +52,7 @@ Crop g_cropA{0, 28, 0, 0};
 Crop g_cropB{0, 0, 0, 0};
 int g_aspectMode = 0;  // 0 = fit (black bars), 1 = stretch
 float g_bgBrightness = 1.0f;  // background brightness 0..1
+bool g_sendBgBack = false;  // tuck background under foreground on start
 const char* g_titleA = "XEiJ";
 const char* g_titleB = "EARTH (demo)";
 int g_posX = -1, g_posY = -1;  // --pos: initial position (--window mode)
@@ -244,6 +245,7 @@ int runGuiMode() {
                             w.titleUtf8, w.processUtf8, w.classUtf8});
         return list;
     };
+    cb.canSendToBack = true;
     cb.onStart = [&]() {
         if (!guiParseKey(st, keyR, keyG, keyB)) {
             st.statusId = STR_STATUS_KEY_INVALID;
@@ -294,6 +296,16 @@ int runGuiMode() {
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
         placedX = placedY = placedW = placedH = -1;
         st.bGone = false;
+        if (st.sendBgBack && st.idB && st.idA) {
+            RECT ra{};
+            if (GetWindowRect(reinterpret_cast<HWND>(
+                                  static_cast<uintptr_t>(st.idA)),
+                              &ra))
+                SetWindowPos(reinterpret_cast<HWND>(
+                                 static_cast<uintptr_t>(st.idB)),
+                             HWND_BOTTOM, ra.left, ra.top, 0, 0,
+                             SWP_NOSIZE | SWP_NOACTIVATE);
+        }
         st.compositing = true;
         st.statusId = STR_STATUS_COMPOSITING;
         glfwMakeContextCurrent(gui);
@@ -409,6 +421,7 @@ void printUsage() {
         "  --window          independent output window (default: overlay on A)\n"
         "  --aspect MODE     fit (black bars, default) or stretch\n"
         "  --bg-brightness N background brightness 0.0-1.0 (default 1.0)\n"
+        "  --tuck-bg         tuck the background window under the foreground (Windows/Linux)\n"
         "  --capture MODE    capture backend: auto | wgc | print (default auto)\n"
         "  --pos X,Y         output window position (verification aid)\n"
         "  --version         print version and exit\n"
@@ -445,7 +458,9 @@ int main(int argc, char** argv) {
     bool overlayMode = true;
     CaptureMode captureMode = CaptureMode::Auto;
     for (int i = 1; i < argc; ++i) {
-        if (std::strcmp(argv[i], "--window") == 0) {
+        if (std::strcmp(argv[i], "--tuck-bg") == 0) {
+            g_sendBgBack = true;
+        } else if (std::strcmp(argv[i], "--window") == 0) {
             overlayMode = false;
         } else if (std::strcmp(argv[i], "--aspect") == 0 && i + 1 < argc) {
             g_aspectMode =
@@ -528,6 +543,12 @@ int main(int argc, char** argv) {
     auto capB = makeCapture(g_titleB, "B");
     if (!capB)
         return 1;
+    if (g_sendBgBack && capB->window() && capA->window()) {
+        RECT ra{};
+        if (GetWindowRect(capA->window(), &ra))
+            SetWindowPos(capB->window(), HWND_BOTTOM, ra.left, ra.top,
+                         0, 0, SWP_NOSIZE | SWP_NOACTIVATE);
+    }
 
     // --- Create the display window --------------------------------------
     if (!glfwInit()) {

@@ -71,6 +71,7 @@ const char* const kStrJa[GUI_STR_COUNT] = {
     "黒帯（既定）",
     "引き伸ばし",
     "背景の明るさ",
+    "開始時に背景窓を前景窓の下に重ねる",
     "貼り付きオーバーレイ",
     "独立ウィンドウ",
     "取り込み",
@@ -124,6 +125,7 @@ const char* const kStrEn[GUI_STR_COUNT] = {
     "Black bars (default)",
     "Stretch",
     "Background brightness",
+    "Tuck background window under foreground on start",
     "Attached overlay",
     "Independent window",
     "Capture",
@@ -1289,6 +1291,8 @@ void guiDrawFrame(GLFWwindow* win, GuiState& st, const GuiCallbacks& cb) {
             ImGui::SetNextItemWidth(220.0f);
             ImGui::SliderFloat("##bgbrightness", &st.bgBrightness,
                                0.0f, 1.0f, "%.2f");
+            if (cb.canSendToBack)
+                ImGui::Checkbox(S(STR_SEND_BG_BACK), &st.sendBgBack);
 
             if (st.showCaptureMode) {
                 ImGui::TextUnformatted(S(STR_CAPTURE));

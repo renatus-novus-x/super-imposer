@@ -93,6 +93,19 @@ make GLFW_PREFIX=/usr XCOMP_PREFIX=/usr   # -> super-imposer / demo_earth
 
 Started without arguments, the program opens a settings GUI: pick the front and back windows from a list of open windows and press the start button to begin compositing. Each list has a search field that filters windows by title or process name, and the right side shows a live preview of the two selected windows with the crop rectangle as a dashed yellow frame. Settings such as the crop rectangles, the key color, and the display mode live under an "Advanced" header and stay hidden until opened. Picking an XEiJ, XM6 TypeG, pix68k, ix68k, or MPX68k window, or WebX68k in a browser (fullscreen or windowed), fills in a crop covering just the guest picture as an initial value (never overwriting a crop edited by hand); a checkbox there can also show the front window's keyed-out area as a checkerboard (off by default). The settings window stays open while compositing, and its stop button returns to the selection screen. Giving any argument at all keeps the classic behavior of compositing immediately (table below). The GUI is bilingual (Japanese / English), switchable from the "Language" menu at the top; the initial language follows the OS display language. The settings window's title and the right end of its menu bar show the version, so the running build can always be identified (the command line prints it too, with `--version`). The Japanese font (M PLUS 1p, SIL Open Font License 1.1) is embedded in the program, so no font file needs to be installed.
 
+### Automatic cropping
+
+Picking any of these windows in the settings GUI fills in a crop covering just the picture as an initial value (never overwriting a crop edited by hand; drag on the preview to correct it).
+
+- **X68000 emulators**: XEiJ, WebX68k (in a browser, fullscreen or windowed), XM6 TypeG, pix68k, ix68k, and MPX68K. Menus, status bars, the software keyboard, and the like are excluded; only the guest picture is cropped.
+- **Video sites**: YouTube, Vimeo, Twitch, Netflix, Prime Video, Hulu, TVer, ABEMA, and Niconico. The crop is estimated to cover just the video picture, excluding the browser address bar, comments, and so on (DRM-protected video may capture as black).
+
+### Tucking the background window under the foreground
+
+With a video window as the background, the same picture occupies the screen twice: the composite and the original window. Minimizing would stop the capture, so instead, enabling "Tuck background window under foreground on start" under Advanced settings (or `--tuck-bg` on the command line; off by default) moves the background window to the foreground window's top-left and sends it to the back when compositing starts, hiding it underneath. Capture continues. If the background window is larger than the foreground, the excess sticks out. Windows and Linux only; macOS cannot move other apps' windows.
+
+![Tucking the background window under the foreground](docs/images/tuck-bg.png)
+
 ### Command-line options (all platforms)
 
 | Option | Meaning | Default |
@@ -103,6 +116,7 @@ Started without arguments, the program opens a settings GUI: pick the front and 
 | `--window` | Use the independent output window instead of the attached overlay | overlay |
 | `--aspect fit\|stretch` | How to scale when resolutions/aspect ratios differ: `fit` keeps the aspect with black bars, `stretch` fills by changing it | `fit` |
 | `--bg-brightness N` | Background brightness (0.0–1.0) | `1.0` |
+| `--tuck-bg` | Tuck the background window under the foreground window on start (align top-lefts, send to back, so the same picture does not occupy the screen twice; Windows/Linux only, macOS cannot move other apps' windows) | off |
 | `--capture auto\|wgc\|print` (Windows only) | Capture backend: `wgc` = Windows Graphics Capture, `print` = PrintWindow, `auto` = try wgc, fall back to print | `auto` |
 | `--version` | Print the version and build date/time, then exit | — |
 | `--help` | Print usage, then exit | — |
@@ -121,6 +135,10 @@ With the attached overlay the output size equals the foreground crop size, so th
 ## Specification and development status
 
 The version 1 specification, prototype scope, verification status, and roadmap are collected in [docs/spec.en.md](docs/spec.en.md).
+
+## Beyond emulators, quietly
+
+This is first and foremost a recreation of the X68000 superimpose, but the mechanism is just "make the black of a black-background window transparent and show the window behind it", so the foreground does not have to be an emulator. Working in a black-background editor or terminal with a YouTube video behind it works just as well. A small bonus for reading this far.
 
 ## Icon credits
 

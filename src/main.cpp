@@ -45,6 +45,7 @@ Crop g_cropA{0, 28, 0, 0};
 Crop g_cropB{0, 0, 0, 0};
 int g_aspectMode = 0;  // 0 = fit (black bars), 1 = stretch
 float g_bgBrightness = 1.0f;  // background brightness 0..1
+bool g_sendBgBack = false;  // tuck background under foreground on start
 const char* g_titleA = "XEiJ";
 const char* g_titleB = "EARTH (demo)";
 
@@ -212,6 +213,7 @@ int runGuiMode() {
         }
         return list;
     };
+    cb.canSendToBack = true;
     cb.onStart = [&]() {
         if (!guiParseKey(st, keyR, keyG, keyB)) {
             st.statusId = STR_STATUS_KEY_INVALID;
@@ -254,6 +256,13 @@ int runGuiMode() {
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
         placedX = placedY = placedW = placedH = -1;
+        if (st.sendBgBack && st.idB) {
+            int ax = 0, ay = 0, aw = 0, ah = 0;
+            if (capA.geometry(ax, ay, aw, ah))
+                XMoveWindow(dpy, static_cast<Window>(st.idB), ax, ay);
+            XLowerWindow(dpy, static_cast<Window>(st.idB));
+            XFlush(dpy);
+        }
         st.bGone = false;
         st.compositing = true;
         st.statusId = STR_STATUS_COMPOSITING;
@@ -360,6 +369,7 @@ void printUsage() {
         "  --window          independent output window (default: overlay on A)\n"
         "  --aspect MODE     fit (black bars, default) or stretch\n"
         "  --bg-brightness N background brightness 0.0-1.0 (default 1.0)\n"
+        "  --tuck-bg         tuck the background window under the foreground (Windows/Linux)\n"
         "  --version         print version and exit\n"
         "  --help            print this help and exit\n",
         SUPER_IMPOSER_VERSION, SUPER_IMPOSER_BUILD_STAMP);
@@ -386,7 +396,9 @@ int main(int argc, char** argv) {
                  SUPER_IMPOSER_VERSION, SUPER_IMPOSER_BUILD_STAMP);
     bool overlayMode = true;
     for (int i = 1; i < argc; ++i) {
-        if (std::strcmp(argv[i], "--window") == 0) {
+        if (std::strcmp(argv[i], "--tuck-bg") == 0) {
+            g_sendBgBack = true;
+        } else if (std::strcmp(argv[i], "--window") == 0) {
             overlayMode = false;
         } else if (std::strcmp(argv[i], "--aspect") == 0 && i + 1 < argc) {
             g_aspectMode =
@@ -428,6 +440,13 @@ int main(int argc, char** argv) {
         return 1;
     }
     Display* dpy = capA.display();
+    if (g_sendBgBack) {
+        int ax = 0, ay = 0, aw = 0, ah = 0;
+        if (capA.geometry(ax, ay, aw, ah))
+            XMoveWindow(dpy, capB.window(), ax, ay);
+        XLowerWindow(dpy, capB.window());
+        XFlush(dpy);
+    }
 
     // --- Create the display window --------------------------------------
     if (!glfwInit()) {
