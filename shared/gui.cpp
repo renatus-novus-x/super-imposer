@@ -354,16 +354,22 @@ void refreshList(GuiState& st, const GuiCallbacks& cb) {
 // when shown, the software keyboard below it (~104 px at 768 px
 // width), giving canvas aspects of 768/616 with the keyboard and
 // 768/512 without. The crop covers the guest picture only.
-bool xeijProfileCrop(const std::string& title, int frameW, int frameH,
-                     float cropScale, int out[4]) {
+bool xeijProfileCrop(const std::string& title,
+                     const std::vector<uint8_t>& rgba, int frameW,
+                     int frameH, float cropScale, int out[4]) {
     if (title.find("XEiJ") == std::string::npos || frameW <= 0 ||
         frameH <= 0 || cropScale <= 0.0f)
         return false;
     // Frame pixels -> crop coordinates (points on macOS).
     int w = static_cast<int>(frameW / cropScale + 0.5f);
     int h = static_cast<int>(frameH / cropScale + 0.5f);
-#ifdef _WIN32
+#if defined(_WIN32)
     const int top = 55;
+#elif defined(__APPLE__)
+    // macOS frame includes the 28 pt title bar and XEiJ's own
+    // title/menu rows below it (measured 2026-12-13: window
+    // 776x671, guest picture starts at y=81).
+    const int top = 81;
 #else
     const int top = 58;
 #endif
@@ -371,19 +377,318 @@ bool xeijProfileCrop(const std::string& title, int frameW, int frameH,
     int canvasH = h - top - 4;
     if (canvasW < 160 || canvasH < 120)
         return false;
-    double aspect = static_cast<double>(canvasW) / canvasH;
-    int guestH;
-    if (std::abs(aspect - 768.0 / 616.0) < 0.02)
-        guestH = static_cast<int>(canvasW * 512.0 / 768.0 + 0.5);
-    else if (std::abs(aspect - 768.0 / 512.0) < 0.02)
+    // Validate by the space left below the 768x512-proportioned
+    // guest picture: either ~nothing (software keyboard hidden)
+    // or a keyboard strip (about 0.10-0.14 of the canvas width,
+    // varying by OS chrome). Anything else is unexpected
+    // geometry: do not guess.
+    int guestH = static_cast<int>(canvasW * 512.0 / 768.0 + 0.5);
+    double rest = static_cast<double>(canvasH - guestH) / canvasW;
+    if (std::abs(rest) < 0.02)
         guestH = canvasH;  // software keyboard hidden
-    else
-        return false;  // unexpected geometry: do not guess
+    else if (rest < 0.06 || rest > 0.20)
+        return false;
     out[0] = 4;
     out[1] = top;
     out[2] = canvasW;
     out[3] = guestH;
+    // Refine with XEiJ's colored frame around the guest picture:
+    // a horizontal line of one saturated color spanning most of
+    // the canvas width marks the top and bottom frame edges.
+    // This absorbs per-OS chrome differences the constants miss.
+    if (rgba.size() >= static_cast<size_t>(frameW) * frameH * 4) {
+        auto frameRow = [&](int y, int& r, int& g, int& b) {
+            // Dominant sampled color in the row; true when it is
+            // saturated (not black/gray chrome) and covers most
+            // of the canvas width.
+            int counts[64] = {};
+            int colors[64][3] = {};
+            int used = 0, n = 0;
+            for (int x = 4; x < frameW - 4; x += 2) {
+                const uint8_t* p =
+                    &rgba[(static_cast<size_t>(y) * frameW + x) * 4];
+                ++n;
+                int i = 0;
+                for (; i < used; ++i)
+                    if (std::abs(colors[i][0] - p[0]) < 24 &&
+                        std::abs(colors[i][1] - p[1]) < 24 &&
+                        std::abs(colors[i][2] - p[2]) < 24)
+                        break;
+                if (i == used && used < 64) {
+                    colors[used][0] = p[0];
+                    colors[used][1] = p[1];
+                    colors[used][2] = p[2];
+                    ++used;
+                }
+                if (i < 64)
+                    ++counts[i];
+            }
+            int best = 0;
+            for (int i = 1; i < used; ++i)
+                if (counts[i] > counts[best])
+                    best = i;
+            r = colors[best][0];
+            g = colors[best][1];
+            b = colors[best][2];
+            int mx = std::max({r, g, b}), mn = std::min({r, g, b});
+            return used > 0 && counts[best] * 20 >= n * 13 &&
+                   mx - mn > 15;
+        };
+        int fr = 0, fg = 0, fb = 0, topRow = -1;
+        for (int y = 0; y < frameH * 2 / 5; ++y) {
+            if (frameRow(y, fr, fg, fb)) {
+                topRow = y;
+                break;
+            }
+        }
+        if (topRow >= 0) {
+            int bottomRow = -1;
+            for (int y = frameH - 1; y > frameH / 2; --y) {
+                int r, g, b;
+                if (frameRow(y, r, g, b) &&
+                    std::abs(r - fr) < 32 && std::abs(g - fg) < 32 &&
+                    std::abs(b - fb) < 32) {
+                    bottomRow = y;
+                    break;
+                }
+            }
+            if (bottomRow > topRow) {
+                int gy = topRow + 1;
+                int gh = bottomRow - topRow - 1;
+                double aspect =
+                    static_cast<double>(canvasW) / (gh / cropScale);
+                if (aspect > 1.3 && aspect < 1.7) {
+                    out[1] = static_cast<int>(gy / cropScale + 0.5f);
+                    out[3] = static_cast<int>(gh / cropScale + 0.5f);
+                }
+            }
+        }
+    }
     return true;
+}
+
+
+// WebX68k in a browser (measured 2026-12-13: title
+// "WebX68k - X68000 Emulator"; the page defaults to a 4:3 display
+// area). Two layouts are profiled by image analysis of the
+// preview frame:
+//  - Windowed: the page background (beige) surrounds a header
+//    band and the canvas+toolbar block. The block is the largest
+//    non-background band; the canvas is its top part, 4:3.
+//  - Fullscreen: black side bars around the centered canvas,
+//    toolbar row below; guest height follows the 4:3 default.
+bool webx68kProfileCrop(const std::string& title,
+                        const std::vector<uint8_t>& rgba, int frameW,
+                        int frameH, float cropScale, int out[4]) {
+    if (title.find("WebX68k - X68000 Emulator") == std::string::npos ||
+        frameW < 320 || frameH < 240 || cropScale <= 0.0f ||
+        rgba.size() < static_cast<size_t>(frameW) * frameH * 4)
+        return false;
+    auto px = [&](int x, int y) -> const uint8_t* {
+        return &rgba[(static_cast<size_t>(y) * frameW + x) * 4];
+    };
+    // --- windowed: page-background margins ---
+    {
+        // Background color from the four corners (majority).
+        int corners[4][3];
+        const int cx[4] = {2, frameW - 3, 2, frameW - 3};
+        const int cy[4] = {2, 2, frameH - 3, frameH - 3};
+        for (int i = 0; i < 4; ++i) {
+            const uint8_t* p = px(cx[i], cy[i]);
+            corners[i][0] = p[0];
+            corners[i][1] = p[1];
+            corners[i][2] = p[2];
+        }
+        int bg[3] = {corners[0][0], corners[0][1], corners[0][2]};
+        int bgVotes = 0;
+        for (int i = 0; i < 4; ++i) {
+            int votes = 0;
+            for (int j = 0; j < 4; ++j)
+                if (std::abs(corners[i][0] - corners[j][0]) < 24 &&
+                    std::abs(corners[i][1] - corners[j][1]) < 24 &&
+                    std::abs(corners[i][2] - corners[j][2]) < 24)
+                    ++votes;
+            // Prefer a light page background over the dark
+            // header band that shares the top corners.
+            bool light = corners[i][0] > 140 && corners[i][1] > 130;
+            bool bgLight = bg[0] > 140 && bg[1] > 130;
+            if (votes > bgVotes || (light && !bgLight && votes >= 2)) {
+                bgVotes = votes;
+                bg[0] = corners[i][0];
+                bg[1] = corners[i][1];
+                bg[2] = corners[i][2];
+            }
+        }
+        // Only a light page background qualifies (fullscreen is
+        // black and handled below).
+        if (bgVotes >= 2 && bg[0] > 140 && bg[1] > 130) {
+            auto isBg = [&](const uint8_t* p) {
+                return std::abs(p[0] - bg[0]) < 24 &&
+                       std::abs(p[1] - bg[1]) < 24 &&
+                       std::abs(p[2] - bg[2]) < 24;
+            };
+            auto rowBg = [&](int y) {
+                int n = 0, hit = 0;
+                for (int x = 0; x < frameW; x += 4) {
+                    ++n;
+                    if (isBg(px(x, y)))
+                        ++hit;
+                }
+                return hit * 20 >= n * 19;  // >= 95% background
+            };
+            // Content bands between background rows; the canvas
+            // block is the tallest band (header is a thin band).
+            int bestTop = -1, bestBottom = -1, y = 0;
+            while (y < frameH) {
+                while (y < frameH && rowBg(y))
+                    ++y;
+                int bandTop = y;
+                while (y < frameH && !rowBg(y))
+                    ++y;
+                if (y - bandTop > bestBottom - bestTop) {
+                    bestTop = bandTop;
+                    bestBottom = y;
+                }
+            }
+            if (bestTop >= 0) {
+                // Block width from non-background columns inside
+                // the band (sampled rows).
+                int left = frameW, right = -1;
+                for (int yy = bestTop; yy < bestBottom; yy += 4)
+                    for (int x = 0; x < frameW; x += 2)
+                        if (!isBg(px(x, yy))) {
+                            if (x < left)
+                                left = x;
+                            if (x > right)
+                                right = x;
+                        }
+                int guestW = right - left + 1;
+                int guestH = static_cast<int>(guestW * 3.0 / 4.0 + 0.5);
+                int bandH = bestBottom - bestTop;
+                // Canvas (4:3) plus a toolbar strip below it.
+                if (guestW > frameW * 2 / 5 && guestH <= bandH &&
+                    bandH - guestH < guestH / 3) {
+                    out[0] = static_cast<int>(left / cropScale + 0.5f);
+                    out[1] =
+                        static_cast<int>(bestTop / cropScale + 0.5f);
+                    out[2] =
+                        static_cast<int>(guestW / cropScale + 0.5f);
+                    out[3] =
+                        static_cast<int>(guestH / cropScale + 0.5f);
+                    return true;
+                }
+            }
+        }
+    }
+    // --- fullscreen: black side bars ---
+    auto columnBlack = [&](int x) {
+        int black = 0, n = 0;
+        for (int y = 0; y < frameH; y += 4) {
+            const uint8_t* p = px(x, y);
+            if (p[0] <= 10 && p[1] <= 10 && p[2] <= 10)
+                ++black;
+            ++n;
+        }
+        return black * 50 >= n * 49;  // >= 98% black
+    };
+    int left = 0;
+    while (left < frameW / 2 && columnBlack(left))
+        ++left;
+    int right = 0;
+    while (right < frameW / 2 && columnBlack(frameW - 1 - right))
+        ++right;
+    int guestW = frameW - left - right;
+    if (guestW < 320)
+        return false;
+    // Centered bars (or none, on a 4:3 screen) are the fullscreen
+    // signature.
+    if (std::abs(left - right) > frameW / 50)
+        return false;
+    int guestH = static_cast<int>(guestW * 3.0 / 4.0 + 0.5);
+    if (guestH > frameH)
+        return false;
+    if (left == 0 && std::abs(static_cast<double>(frameW) / frameH -
+                              4.0 / 3.0) > 0.02)
+        return false;
+    // The toolbar row sits below the canvas; the canvas is
+    // centered in the remaining space. Approximate the toolbar
+    // as 50 px at 1080p, scaled by frame height.
+    int toolbar = static_cast<int>(frameH * 50.0 / 1080.0 + 0.5);
+    int top = (frameH - toolbar - guestH) / 2;
+    if (top < 0)
+        top = 0;
+    out[0] = static_cast<int>(left / cropScale + 0.5f);
+    out[1] = static_cast<int>(top / cropScale + 0.5f);
+    out[2] = static_cast<int>(guestW / cropScale + 0.5f);
+    out[3] = static_cast<int>(guestH / cropScale + 0.5f);
+    return true;
+}
+
+
+// Other emulators, measured 2026-12-13:
+//  - pix68k: title "pix68k - click to use the mouse", the window
+//    is exactly the guest picture (768x512 by default).
+//  - ix68k: title "ix68k", a light menu bar (~22 px) above the
+//    guest picture, nothing below.
+//  - XM6 TypeG: title "XM6 [..] - 100%", a light menu bar
+//    (~20 px) above and a status bar (~19 px) below the guest
+//    picture (Wine measurement; Windows chrome differs but the
+//    bands are detected from the frame, not assumed).
+//  - MPX68K (macOS): the guest picture fills the window below
+//    the 28 pt title bar.
+bool otherEmulatorProfileCrop(const std::string& title,
+                              const std::vector<uint8_t>& rgba,
+                              int frameW, int frameH, float cropScale,
+                              int out[4]) {
+    if (frameW < 320 || frameH < 240 || cropScale <= 0.0f)
+        return false;
+    auto setOut = [&](int x, int y, int w, int h) {
+        out[0] = static_cast<int>(x / cropScale + 0.5f);
+        out[1] = static_cast<int>(y / cropScale + 0.5f);
+        out[2] = static_cast<int>(w / cropScale + 0.5f);
+        out[3] = static_cast<int>(h / cropScale + 0.5f);
+        return true;
+    };
+    if (title.find("pix68k") != std::string::npos)
+        return setOut(0, 0, frameW, frameH);
+    if (title.find("MPX68K") != std::string::npos) {
+        int titleBar = static_cast<int>(28 * cropScale + 0.5f);
+        if (frameH - titleBar < 200)
+            return false;
+        return setOut(0, titleBar, frameW, frameH - titleBar);
+    }
+    bool isIx = title == "ix68k" ||
+                title.rfind("ix68k ", 0) == 0 ||
+                title.rfind("ix68k -", 0) == 0;
+    bool isXm6 = title.rfind("XM6 ", 0) == 0 || title == "XM6";
+    if (!isIx && !isXm6)
+        return false;
+    if (rgba.size() < static_cast<size_t>(frameW) * frameH * 4)
+        return false;
+    // Height of the light band at the top (menu bar) and, for
+    // XM6, at the bottom (status bar): rows whose sampled pixels
+    // are mostly light gray/white.
+    auto lightRow = [&](int y) {
+        int n = 0, hit = 0;
+        for (int x = 0; x < frameW; x += 4) {
+            const uint8_t* p =
+                &rgba[(static_cast<size_t>(y) * frameW + x) * 4];
+            ++n;
+            if (p[0] > 170 && p[1] > 170 && p[2] > 170)
+                ++hit;
+        }
+        return hit * 10 >= n * 7;  // >= 70% light
+    };
+    int top = 0;
+    while (top < frameH / 4 && lightRow(top))
+        ++top;
+    int bottom = 0;
+    if (isXm6)
+        while (bottom < frameH / 4 && lightRow(frameH - 1 - bottom))
+            ++bottom;
+    if (top < 8 || frameH - top - bottom < 200)
+        return false;
+    return setOut(0, top, frameW, frameH - top - bottom);
 }
 
 // ----------------------------------------------------------------
@@ -825,9 +1130,22 @@ void guiDrawFrame(GLFWwindow* win, GuiState& st, const GuiCallbacks& cb) {
             (st.profileIdA != st.idA ||
              st.profileWA != g_previewA.frameW ||
              st.profileHA != g_previewA.frameH) &&
-            xeijProfileCrop(titleOf(st, st.idA), g_previewA.frameW,
-                            g_previewA.frameH, g_previewA.cropScale,
-                            st.cropA)) {
+            (xeijProfileCrop(titleOf(st, st.idA), g_previewFrame.rgba,
+                             g_previewA.frameW,
+                             g_previewA.frameH, g_previewA.cropScale,
+                             st.cropA) ||
+             (g_previewFrame.width == g_previewA.frameW &&
+              g_previewFrame.height == g_previewA.frameH &&
+              webx68kProfileCrop(titleOf(st, st.idA),
+                                g_previewFrame.rgba,
+                                g_previewA.frameW, g_previewA.frameH,
+                                g_previewA.cropScale, st.cropA) ||
+              otherEmulatorProfileCrop(titleOf(st, st.idA),
+                                       g_previewFrame.rgba,
+                                       g_previewA.frameW,
+                                       g_previewA.frameH,
+                                       g_previewA.cropScale,
+                                       st.cropA)))) {
             st.profileIdA = st.idA;
             st.profileWA = g_previewA.frameW;
             st.profileHA = g_previewA.frameH;
@@ -843,9 +1161,22 @@ void guiDrawFrame(GLFWwindow* win, GuiState& st, const GuiCallbacks& cb) {
             (st.profileIdB != st.idB ||
              st.profileWB != g_previewB.frameW ||
              st.profileHB != g_previewB.frameH) &&
-            xeijProfileCrop(titleOf(st, st.idB), g_previewB.frameW,
-                            g_previewB.frameH, g_previewB.cropScale,
-                            st.cropB)) {
+            (xeijProfileCrop(titleOf(st, st.idB), g_previewFrame.rgba,
+                             g_previewB.frameW,
+                             g_previewB.frameH, g_previewB.cropScale,
+                             st.cropB) ||
+             (g_previewFrame.width == g_previewB.frameW &&
+              g_previewFrame.height == g_previewB.frameH &&
+              webx68kProfileCrop(titleOf(st, st.idB),
+                                g_previewFrame.rgba,
+                                g_previewB.frameW, g_previewB.frameH,
+                                g_previewB.cropScale, st.cropB) ||
+              otherEmulatorProfileCrop(titleOf(st, st.idB),
+                                       g_previewFrame.rgba,
+                                       g_previewB.frameW,
+                                       g_previewB.frameH,
+                                       g_previewB.cropScale,
+                                       st.cropB)))) {
             st.profileIdB = st.idB;
             st.profileWB = g_previewB.frameW;
             st.profileHB = g_previewB.frameH;
