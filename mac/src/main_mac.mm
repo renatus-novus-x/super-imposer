@@ -42,8 +42,10 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <string>
 
 #include "capture_macos.h"
+#include "camera.h"
 #include "gui.h"
 
 namespace {
@@ -62,6 +64,8 @@ float g_bgBrightness = 1.0f;  // background brightness 0..1
 bool g_sendBgBack = false;  // tuck background under foreground on start
 const char* g_titleA = "XEiJ";
 const char* g_titleB = "EARTH (demo)";
+bool g_cameraB = false;       // background from a camera device
+std::string g_cameraIdB;      // device id ("" = first device)
 
 bool parseCrop(const char* s, Crop& c) {
     int x = 0, y = 0, w = 0, h = 0;
@@ -391,6 +395,9 @@ int runGuiMode() {
     uint8_t keyR = 0, keyG = 0, keyB = 0;
     bool overlay = true;
     bool overlayShown = true;
+    CameraCapture camB, camPreview;
+    std::string camPreviewId;
+    bool compBgCamera = false;  // background kind of the running composite
 
     auto stopComposite = [&]() {
         if (out) {
@@ -403,6 +410,7 @@ int runGuiMode() {
             out = nullptr;
             glfwMakeContextCurrent(gui);
         }
+        camB.close();
         st.compositing = false;
         st.bGone = false;
     };
@@ -420,8 +428,23 @@ int runGuiMode() {
             st.statusId = STR_STATUS_KEY_INVALID;
             return;
         }
-        if (!capA.openWindow(static_cast<uint32_t>(st.idA)) ||
-            !capB.openWindow(static_cast<uint32_t>(st.idB))) {
+        if (!capA.openWindow(static_cast<uint32_t>(st.idA))) {
+            st.statusId = STR_STATUS_OPEN_FAILED;
+            return;
+        }
+        compBgCamera = st.bgSourceType == 1;
+        if (compBgCamera) {
+            // Release the preview's hold on the device first: some
+            // drivers allow only one streaming opener. Camera crop
+            // values are frame pixels (unlike window crops, which
+            // are points), matching the backend's grab().
+            camPreview.close();
+            camPreviewId.clear();
+            if (!camB.open(st.cameraId)) {
+                st.statusId = STR_STATUS_CAMERA_OPEN_FAILED;
+                return;
+            }
+        } else if (!capB.openWindow(static_cast<uint32_t>(st.idB))) {
             st.statusId = STR_STATUS_OPEN_FAILED;
             return;
         }
@@ -434,12 +457,13 @@ int runGuiMode() {
         out = glfwCreateWindow(640, 452, "super-imposer (prototype)",
                                nullptr, nullptr);
         if (!out) {
+            camB.close();
             st.statusId = STR_STATUS_OUTPUT_FAILED;
             return;
         }
         glfwMakeContextCurrent(out);
         glfwSwapInterval(1);
-        if (st.sendBgBack)
+        if (!compBgCamera && st.sendBgBack)
             tuckBackgroundUnderForeground(capA, capB);
         if (overlay) {
             makePassiveOverlay(out);
@@ -490,6 +514,31 @@ int runGuiMode() {
                 : 1.0f;
         return true;
     };
+    cb.enumerateCameras = [&]() {
+        std::vector<GuiCameraInfo> list;
+        for (const auto& c : enumerateCameras())
+            list.push_back({c.id, c.name});
+        return list;
+    };
+    cb.grabCameraPreview = [&](const std::string& id,
+                               GuiPreviewFrame& out) {
+        if (camPreviewId != id) {
+            camPreview.close();
+            camPreviewId.clear();
+            if (!camPreview.open(id))
+                return false;
+            camPreviewId = id;
+        }
+        if (!camPreview.grab(framePreview, Crop{0, 0, 0, 0}))
+            return false;
+        out.width = framePreview.width;
+        out.height = framePreview.height;
+        out.rgba = framePreview.rgba;
+        // Camera frames have no point/pixel distinction: the crop
+        // rectangle is in frame pixels, so no scaling.
+        out.cropScale = 1.0f;
+        return true;
+    };
 
     while (!glfwWindowShouldClose(gui)) {
         glfwPollEvents();
@@ -503,15 +552,18 @@ int runGuiMode() {
                                  "source A window closed; exiting\n");
                     break;
                 }
-                if (!st.bGone && !capB.alive()) {
+                if (!st.bGone &&
+                    !(compBgCamera ? camB.alive() : capB.alive())) {
                     st.bGone = true;
                     std::fprintf(stderr,
-                                 "source B window closed; showing A only\n");
+                                 "source B lost; showing A only\n");
                 }
                 glfwMakeContextCurrent(out);
                 bool haveA = capA.grab(frameA, cropA, true, keyR, keyG, keyB);
-                bool haveB =
-                    !st.bGone && capB.grab(frameB, cropB, false, 0, 0, 0);
+                bool haveB = !st.bGone &&
+                             (compBgCamera
+                                  ? camB.grab(frameB, cropB)
+                                  : capB.grab(frameB, cropB, false, 0, 0, 0));
                 if (haveA) uploadTexture(texA, frameA, texAW, texAH);
                 if (haveB) uploadTexture(texB, frameB, texBW, texBH);
                 if (overlay) {
@@ -585,6 +637,10 @@ void printUsage() {
         "  --aspect MODE     fit (black bars, default) or stretch\n"
         "  --bg-brightness N background brightness 0.0-1.0 (default 1.0)\n"
         "  --tuck-bg         tuck the background window under the foreground\n"
+        "  --camera-b [DEV]  background from a camera / HDMI capture device\n"
+        "                    (DEV = device id from --list-cameras; omitted = first;\n"
+        "                    --crop-b is then in frame pixels, not points)\n"
+        "  --list-cameras    list camera devices and exit\n"
         "  --version         print version and exit\n"
         "  --help            print this help and exit\n",
         SUPER_IMPOSER_VERSION, SUPER_IMPOSER_BUILD_STAMP);
@@ -600,6 +656,11 @@ int main(int argc, char** argv) {
             }
             if (std::strcmp(argv[i], "--help") == 0) {
                 printUsage();
+                return 0;
+            }
+            if (std::strcmp(argv[i], "--list-cameras") == 0) {
+                for (const auto& c : enumerateCameras())
+                    std::printf("%s\t%s\n", c.id.c_str(), c.name.c_str());
                 return 0;
             }
         }
@@ -638,6 +699,14 @@ int main(int argc, char** argv) {
                 parseCrop(argv[++i], g_cropA);
             } else if (std::strcmp(argv[i], "--crop-b") == 0 && i + 1 < argc) {
                 parseCrop(argv[++i], g_cropB);
+            } else if (std::strcmp(argv[i], "--camera-b") == 0) {
+                g_cameraB = true;
+                g_cameraIdB.clear();
+                if (i + 1 < argc && argv[i + 1][0] != '-')
+                    g_cameraIdB = argv[++i];
+            } else if (std::strncmp(argv[i], "--camera-b=", 11) == 0) {
+                g_cameraB = true;
+                g_cameraIdB = argv[i] + 11;
             }
         }
 
@@ -660,7 +729,15 @@ int main(int argc, char** argv) {
                          g_titleA);
             return 1;
         }
-        if (!capB.findWindow(g_titleB)) {
+        CameraCapture camB;
+        if (g_cameraB) {
+            if (!camB.open(g_cameraIdB)) {
+                std::fprintf(stderr, "cannot open camera device (%s)\n",
+                             g_cameraIdB.empty() ? "first device"
+                                                 : g_cameraIdB.c_str());
+                return 1;
+            }
+        } else if (!capB.findWindow(g_titleB)) {
             std::fprintf(stderr, "source B window not found (title: %s)\n",
                          g_titleB);
             return 1;
@@ -690,7 +767,7 @@ int main(int argc, char** argv) {
         }
         glfwMakeContextCurrent(win);
         glfwSwapInterval(1);
-        if (g_sendBgBack)
+        if (!g_cameraB && g_sendBgBack)
             tuckBackgroundUnderForeground(capA, capB);
         if (overlayMode) {
             makePassiveOverlay(win);
@@ -734,15 +811,17 @@ int main(int argc, char** argv) {
             }
             // Source B is the back layer: when it is closed,
             // showing source A alone is the natural composite.
-            if (!bGone && !capB.alive()) {
+            if (!bGone && !(g_cameraB ? camB.alive() : capB.alive())) {
                 bGone = true;
                 std::fprintf(stderr,
-                             "source B window closed; showing A only\n");
+                             "source B lost; showing A only\n");
             }
             // Capture the newest frame of each source.
             bool haveA = capA.grab(frameA, g_cropA, true,
                                    g_keyR, g_keyG, g_keyB);
-            bool haveB = !bGone && capB.grab(frameB, g_cropB, false, 0, 0, 0);
+            bool haveB = !bGone &&
+                         (g_cameraB ? camB.grab(frameB, g_cropB)
+                                    : capB.grab(frameB, g_cropB, false, 0, 0, 0));
             if (haveA) uploadTexture(texA, frameA, texAW, texAH);
             if (haveB) uploadTexture(texB, frameB, texBW, texBH);
             static bool debugged = false;

@@ -28,7 +28,9 @@ CXXFLAGS += -Wno-deprecated-declarations
 INCLUDES  = -I$(GLFW_PREFIX)/include
 LIBDIRS   = -L$(GLFW_PREFIX)/lib
 FRAMEWORKS = -framework Cocoa -framework CoreGraphics \
-             -framework CoreFoundation -framework OpenGL
+             -framework CoreFoundation -framework OpenGL \
+             -framework AVFoundation -framework CoreMedia \
+             -framework CoreVideo
 
 all: super-imposer-mac demo_earth_mac
 
@@ -43,10 +45,12 @@ IMGUI_SRCS = ../third_party/imgui/imgui.cpp ../third_party/imgui/imgui_draw.cpp 
              ../third_party/imgui/backends/imgui_impl_opengl2.cpp
 
 super-imposer-mac: src/main_mac.mm src/capture_macos.mm src/capture_macos.h \
+                   src/camera_avfoundation.mm ../shared/camera.h \
                    ../shared/gui.cpp ../shared/gui.h $(IMGUI_SRCS)
 	$(CXX) $(CXXFLAGS) $(INCLUDES) -I../shared -I../third_party/imgui \
 	    -I../third_party/imgui/backends \
-	    src/main_mac.mm src/capture_macos.mm ../shared/gui.cpp $(IMGUI_SRCS) \
+	    src/main_mac.mm src/capture_macos.mm src/camera_avfoundation.mm \
+	    ../shared/gui.cpp $(IMGUI_SRCS) \
 	    -o $@ $(LIBDIRS) -lglfw $(FRAMEWORKS)
 
 
