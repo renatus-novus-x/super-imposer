@@ -342,7 +342,7 @@ bool CameraCapture::open(const std::string& id) {
         [output setVideoSettings:
             [NSDictionary
                 dictionaryWithObject:@(kCVPixelFormatType_32BGRA)
-                              forKey:(id)kCVPixelBufferPixelFormatTypeKey]];
+                              forKey:((id)kCVPixelBufferPixelFormatTypeKey)]];
         // Keep only the newest frame: a background that lags behind
         // the foreground looks broken, and dropping is free.
         [output setAlwaysDiscardsLateVideoFrames:YES];
