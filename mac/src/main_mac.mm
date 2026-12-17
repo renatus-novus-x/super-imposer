@@ -311,7 +311,7 @@ void requestMacPermissionsAtStartup() {
             ja,
             @"画面収録の許可が必要です",
             @"Screen Recording permission is needed",
-            @"super-imposer は、合成する2つの窓の一覧表示と取り込みに"
+            @"super-imposer は、合成する2つのウインドウの一覧表示と取り込みに"
             @"「画面収録」の許可を使います。システム設定の"
             @"「プライバシーとセキュリティ → 画面収録」で "
             @"super-imposer-mac を有効にしてください。"
@@ -330,7 +330,7 @@ void requestMacPermissionsAtStartup() {
             ja,
             @"アクセシビリティの許可が必要です",
             @"Accessibility permission is needed",
-            @"super-imposer は、背景窓を前景窓の下に回す機能に"
+            @"super-imposer は、背景ウインドウを前景ウインドウの下に回す機能に"
             @"「アクセシビリティ」の許可を使います。システム設定の"
             @"「プライバシーとセキュリティ → アクセシビリティ」で "
             @"super-imposer-mac を有効にしてください。",
