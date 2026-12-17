@@ -19,6 +19,9 @@ CXXFLAGS = -O2 -std=c++17 -Wall -I$(GLFW_WIN)/include \
 # depends only on Windows system DLLs.
 LDFLAGS  = -static
 GLFWLIBS = -L$(GLFW_WIN)/lib-mingw-w64 -lglfw3 -lopengl32 -lgdi32 -luser32 -lkernel32
+# Media Foundation libraries for the camera / HDMI capture backend
+# (src/camera_mf.cpp).
+MFLIBS   = -lmfplat -lmf -lmfreadwrite -lmfuuid -lole32
 
 all: super-imposer.exe
 
@@ -38,10 +41,11 @@ IMGUI_SRCS = ../third_party/imgui/imgui.cpp ../third_party/imgui/imgui_draw.cpp 
 super-imposer-res.o: super-imposer.rc super-imposer.ico
 	$(WINDRES) $< -O coff -o $@
 
-super-imposer.exe: src/main_win.cpp src/capture_win32.cpp src/capture_win32.h src/capture_wgc.cpp src/capture_wgc.h ../shared/gui.cpp ../shared/gui.h $(IMGUI_SRCS) super-imposer-res.o
+super-imposer.exe: src/main_win.cpp src/capture_win32.cpp src/capture_win32.h src/capture_wgc.cpp src/capture_wgc.h src/camera_mf.cpp ../shared/gui.cpp ../shared/gui.h $(IMGUI_SRCS) super-imposer-res.o
 	$(CXX) $(CXXFLAGS) src/main_win.cpp src/capture_win32.cpp src/capture_wgc.cpp \
+	    src/camera_mf.cpp \
 	    ../shared/gui.cpp $(IMGUI_SRCS) super-imposer-res.o \
-	    -o $@ $(LDFLAGS) $(GLFWLIBS)
+	    -o $@ $(LDFLAGS) $(GLFWLIBS) $(MFLIBS)
 
 
 clean:

@@ -55,8 +55,10 @@
            DLL runtime in both configurations (see RuntimeLibrary). -->
       <AdditionalLibraryDirectories>$(GLFW_DIR)\lib-vc2022;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
       <!-- windowsapp / d3d11 / dxgi are for the Windows Graphics
-           Capture backend (capture_wgc.cpp, C++/WinRT). -->
-      <AdditionalDependencies>glfw3.lib;opengl32.lib;gdi32.lib;user32.lib;kernel32.lib;windowsapp.lib;d3d11.lib;dxgi.lib;%(AdditionalDependencies)</AdditionalDependencies>
+           Capture backend (capture_wgc.cpp, C++/WinRT); the mf*
+           libraries are for the camera / HDMI capture backend
+           (camera_mf.cpp, Media Foundation). -->
+      <AdditionalDependencies>glfw3.lib;opengl32.lib;gdi32.lib;user32.lib;kernel32.lib;windowsapp.lib;d3d11.lib;dxgi.lib;mfplat.lib;mf.lib;mfreadwrite.lib;mfuuid.lib;ole32.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
@@ -81,6 +83,7 @@
     <ClCompile Include="src\main_win.cpp" />
     <ClCompile Include="src\capture_win32.cpp" />
     <ClCompile Include="src\capture_wgc.cpp" />
+    <ClCompile Include="src\camera_mf.cpp" />
     <!-- Settings GUI (shared with the other platforms) and the
          vendored Dear ImGui it draws with. -->
     <ClCompile Include="..\shared\gui.cpp" />
