@@ -42,6 +42,15 @@ struct GuiWindowInfo {
                             // X11 WM_CLASS; empty on macOS)
 };
 
+// One camera device that may serve as the background source
+// instead of a window (UVC webcam, HDMI capture dongle, ...).
+// Mirrors CameraDeviceInfo in camera.h; duplicated here so this
+// header does not depend on the platform capture headers.
+struct GuiCameraInfo {
+    std::string id;    // platform device id
+    std::string name;  // human-readable device name, UTF-8
+};
+
 // String table ids for every piece of UI text. The order must match
 // the tables in gui.cpp.
 enum GuiStrId {
@@ -93,6 +102,10 @@ enum GuiStrId {
     STR_PREVIEW_NOTE,
     STR_PREVIEW_KEY,
     STR_PREVIEW_NOTE_CROP_ONLY,
+    STR_BG_WINDOW,
+    STR_BG_CAMERA,
+    STR_CAMERA_NONE,
+    STR_STATUS_CAMERA_OPEN_FAILED,
     GUI_STR_COUNT
 };
 
@@ -111,6 +124,9 @@ struct GuiState {
     std::vector<GuiWindowInfo> windows;  // result of the last enumeration
     uint64_t idA = 0;  // selected source A window id (0 = none)
     uint64_t idB = 0;  // selected source B window id (0 = none)
+    int bgSourceType = 0;  // background source: 0 = window, 1 = camera
+    std::vector<GuiCameraInfo> cameras;  // last camera enumeration
+    std::string cameraId;  // selected camera device id ("" = none)
     char searchA[128] = "";  // per-list filter text (source A list)
     char searchB[128] = "";  // per-list filter text (source B list)
     int cropA[4] = {0, 0, 0, 0};  // x, y, w, h (w/h 0 = to the edge)
@@ -162,6 +178,15 @@ struct GuiCallbacks {
     // empty, in which case the preview panes show a placeholder.
     std::function<bool(bool isA, uint64_t id, GuiPreviewFrame& out)>
         grabPreview;
+    // List the camera devices that may be picked as the background
+    // source. May be left empty, in which case the background
+    // column offers windows only (no Window/Camera toggle).
+    std::function<std::vector<GuiCameraInfo>()> enumerateCameras;
+    // Grab the latest frame of camera `id` for the background
+    // preview (whole frame, uncropped). Same cadence as
+    // grabPreview. May be left empty with enumerateCameras.
+    std::function<bool(const std::string& id, GuiPreviewFrame& out)>
+        grabCameraPreview;
     // Whether this platform can lower another app's window
     // (Windows/Linux yes, macOS no). Gates the checkbox.
     bool canSendToBack = false;

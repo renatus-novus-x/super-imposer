@@ -100,6 +100,10 @@ const char* const kStrJa[GUI_STR_COUNT] = {
     "市松＝抜き色で透明になる部分、黄色枠＝切り取り範囲。プレビューをドラッグで切り取り指定、ダブルクリックで全体に戻ります",
     "プレビューで抜き色を市松表示",
     "黄色枠＝切り取り範囲。プレビューをドラッグで切り取り指定、ダブルクリックで全体に戻ります（抜き色の市松表示は詳細設定で有効化できます）",
+    "ウインドウ",
+    "カメラ",
+    "カメラが見つかりません。カメラやHDMIキャプチャ機器を接続してから「更新」を押してください。",
+    "選択したカメラを開けませんでした。",
 };
 
 const char* const kStrEn[GUI_STR_COUNT] = {
@@ -156,6 +160,11 @@ const char* const kStrEn[GUI_STR_COUNT] = {
     "Yellow frame: crop area. Drag on a preview to set the crop; "
     "double-click resets to the whole window. (The keyed-area "
     "checkerboard can be enabled under Advanced settings.)",
+    "Window",
+    "Camera",
+    "No cameras found. Connect a camera or HDMI capture device, "
+    "then press Refresh.",
+    "Could not open the selected camera.",
 };
 
 // The table of the language currently being drawn; set at the top of
@@ -213,6 +222,13 @@ std::string titleOf(const GuiState& st, uint64_t id) {
     return "";
 }
 
+std::string cameraNameOf(const GuiState& st, const std::string& id) {
+    for (const auto& c : st.cameras)
+        if (c.id == id)
+            return c.name;
+    return id;
+}
+
 // Substring test with ASCII case folding. Folding only bytes below
 // 0x80 is safe on UTF-8 text: multibyte sequences never contain
 // bytes in the ASCII range, so Japanese text passes through and
@@ -260,7 +276,8 @@ bool windowMatches(const GuiWindowInfo& w, const std::string& term) {
 void windowList(GuiState& st, const char* label, const char* idStr,
                 uint64_t& self, uint64_t other, float rows,
                 char* searchBuf, size_t searchBufSize) {
-    ImGui::TextUnformatted(label);
+    if (label && *label)
+        ImGui::TextUnformatted(label);
     ImGui::PushID(idStr);
     std::string term = trimTerm(searchBuf);
     int hits = 0;
@@ -340,11 +357,26 @@ void refreshList(GuiState& st, const GuiCallbacks& cb) {
                 return true;
         return false;
     };
-    if (!alive(st.idA) || !alive(st.idB)) {
+    bool bAlive = st.bgSourceType == 1 || alive(st.idB);
+    if (!alive(st.idA) || !bAlive) {
         st.idA = alive(st.idA) ? st.idA : 0;
         st.idB = alive(st.idB) ? st.idB : 0;
         if (!st.compositing)
             st.statusId = STR_STATUS_LOST;
+    }
+    if (cb.enumerateCameras) {
+        st.cameras = cb.enumerateCameras();
+        for (auto& c : st.cameras)
+            c.name = sanitizeTitle(c.name);
+        bool camAlive = st.cameraId.empty();
+        for (const auto& c : st.cameras)
+            if (c.id == st.cameraId)
+                camAlive = true;
+        if (!camAlive) {
+            st.cameraId.clear();
+            if (!st.compositing && st.bgSourceType == 1)
+                st.statusId = STR_STATUS_LOST;
+        }
     }
 }
 
@@ -872,22 +904,41 @@ PreviewPane g_previewA, g_previewB;
 GuiPreviewFrame g_previewFrame;        // reused grab buffer
 std::vector<uint8_t> g_previewScaled;  // reused downscale buffer
 
+uint64_t cameraPreviewId(const std::string& cameraId) {
+    if (cameraId.empty())
+        return 0;
+    uint64_t h = 1469598103934665603ull;  // FNV-1a
+    for (unsigned char c : cameraId) {
+        h ^= c;
+        h *= 1099511628211ull;
+    }
+    return h ? h : 1;
+}
+
+// With cameraId set, the frame comes from the camera preview
+// callback instead of a window; `id` is then just a nonzero
+// sentinel that changes with the selected device, so the pane
+// resets when the user picks another camera.
 void updatePreview(PreviewPane& p, bool isA, uint64_t id,
                    const GuiState& st, const GuiCallbacks& cb,
-                   int maxW, int maxH) {
+                   int maxW, int maxH,
+                   const std::string* cameraId = nullptr) {
     if (id != p.id) {
         p.id = id;
         p.ok = false;
         p.texW = p.texH = 0;
         p.lastGrab = -1.0;
     }
-    if (id == 0 || !cb.grabPreview)
+    if (id == 0 || (cameraId ? !cb.grabCameraPreview : !cb.grabPreview))
         return;
     double now = ImGui::GetTime();
     if (now - p.lastGrab < 1.0 / 15.0)
         return;
     p.lastGrab = now;
-    if (!cb.grabPreview(isA, id, g_previewFrame) ||
+    bool grabbed = cameraId
+                       ? cb.grabCameraPreview(*cameraId, g_previewFrame)
+                       : cb.grabPreview(isA, id, g_previewFrame);
+    if (!grabbed ||
         g_previewFrame.width <= 0 || g_previewFrame.height <= 0 ||
         g_previewFrame.rgba.size() <
             static_cast<size_t>(g_previewFrame.width) *
@@ -1202,6 +1253,9 @@ void guiDrawFrame(GLFWwindow* win, GuiState& st, const GuiCallbacks& cb) {
                     titleOf(st, st.idA).c_str());
         if (st.bGone) {
             ImGui::Text("%s: %s", S(STR_SOURCE_B), S(STR_B_GONE));
+        } else if (st.bgSourceType == 1) {
+            ImGui::Text("%s: %s", S(STR_SOURCE_B),
+                        cameraNameOf(st, st.cameraId).c_str());
         } else {
             ImGui::Text("%s: %s", S(STR_SOURCE_B),
                         titleOf(st, st.idB).c_str());
@@ -1231,10 +1285,34 @@ void guiDrawFrame(GLFWwindow* win, GuiState& st, const GuiCallbacks& cb) {
         if (ImGui::Button(S(STR_REFRESH), ImVec2(70, 0)))
             refreshList(st, cb);
 
-        windowList(st, S(STR_SOURCE_A), "listA", st.idA, st.idB, 4.0f,
+        windowList(st, S(STR_SOURCE_A), "listA", st.idA,
+                   st.bgSourceType == 1 ? 0 : st.idB, 4.0f,
                    st.searchA, sizeof(st.searchA));
-        windowList(st, S(STR_SOURCE_B), "listB", st.idB, st.idA, 3.0f,
-                   st.searchB, sizeof(st.searchB));
+        if (cb.enumerateCameras) {
+            ImGui::TextUnformatted(S(STR_SOURCE_B));
+            ImGui::SameLine();
+            ImGui::RadioButton(S(STR_BG_WINDOW), &st.bgSourceType, 0);
+            ImGui::SameLine();
+            ImGui::RadioButton(S(STR_BG_CAMERA), &st.bgSourceType, 1);
+        }
+        if (st.bgSourceType == 1 && cb.enumerateCameras) {
+            float h = ImGui::GetTextLineHeightWithSpacing() * 3.0f + 8.0f;
+            if (ImGui::BeginListBox("##cameraList", ImVec2(-FLT_MIN, h))) {
+                for (const auto& c : st.cameras) {
+                    std::string item = c.name + "##" + c.id;
+                    if (ImGui::Selectable(item.c_str(),
+                                          c.id == st.cameraId))
+                        st.cameraId = c.id;
+                }
+                ImGui::EndListBox();
+            }
+            if (st.cameras.empty())
+                ImGui::TextWrapped("%s", S(STR_CAMERA_NONE));
+        } else {
+            windowList(st, cb.enumerateCameras ? "" : S(STR_SOURCE_B),
+                       "listB", st.idB, st.idA, 3.0f, st.searchB,
+                       sizeof(st.searchB));
+        }
         if (st.windows.empty()) {
             ImGui::TextWrapped(
                 "%s", S(static_cast<GuiStrId>(
@@ -1296,8 +1374,11 @@ void guiDrawFrame(GLFWwindow* win, GuiState& st, const GuiCallbacks& cb) {
             ImGui::SetNextItemWidth(220.0f);
             ImGui::SliderFloat("##bgbrightness", &st.bgBrightness,
                                0.0f, 1.0f, "%.2f");
-            if (cb.canSendToBack)
+            if (cb.canSendToBack) {
+                ImGui::BeginDisabled(st.bgSourceType == 1);
                 ImGui::Checkbox(S(STR_SEND_BG_BACK), &st.sendBgBack);
+                ImGui::EndDisabled();
+            }
 
             if (st.showCaptureMode) {
                 ImGui::TextUnformatted(S(STR_CAPTURE));
@@ -1309,15 +1390,22 @@ void guiDrawFrame(GLFWwindow* win, GuiState& st, const GuiCallbacks& cb) {
                 ImGui::RadioButton(S(STR_CAPTURE_PRINT), &st.captureMode, 2);
             }
 
-            if (st.idA != 0 && st.idB != 0) {
+            bool bgPicked = st.bgSourceType == 1
+                                ? !st.cameraId.empty()
+                                : st.idB != 0;
+            if (st.idA != 0 && bgPicked) {
                 char args[1024];
+                std::string bgArg =
+                    st.bgSourceType == 1
+                        ? "--camera-b \"" + st.cameraId + "\""
+                        : "--title-b \"" + titleOf(st, st.idB) + "\"";
                 std::snprintf(
                     args, sizeof(args),
-                    "%s--title-a \"%s\" --title-b \"%s\" "
+                    "%s--title-a \"%s\" %s "
                     "--crop-a %d,%d,%d,%d --crop-b %d,%d,%d,%d "
                     "--key %s%s%s",
                     S(STR_ARGS_PREFIX), titleOf(st, st.idA).c_str(),
-                    titleOf(st, st.idB).c_str(), st.cropA[0], st.cropA[1],
+                    bgArg.c_str(), st.cropA[0], st.cropA[1],
                     st.cropA[2], st.cropA[3], st.cropB[0], st.cropB[1],
                     st.cropB[2], st.cropB[3], st.keyHex,
                     st.displayMode == 1 ? " --window" : "",
@@ -1330,7 +1418,9 @@ void guiDrawFrame(GLFWwindow* win, GuiState& st, const GuiCallbacks& cb) {
             }
         }
 
-        bool canStart = st.idA != 0 && st.idB != 0 && keyOk;
+        bool canStart = st.idA != 0 && keyOk &&
+                        (st.bgSourceType == 1 ? !st.cameraId.empty()
+                                              : st.idB != 0);
         ImGui::BeginDisabled(!canStart);
         if (ImGui::Button(S(STR_START), ImVec2(-FLT_MIN, 40)))
             cb.onStart();
@@ -1383,8 +1473,12 @@ void guiDrawFrame(GLFWwindow* win, GuiState& st, const GuiCallbacks& cb) {
             "%s", S(st.previewKey ? STR_PREVIEW_NOTE
                                   : STR_PREVIEW_NOTE_CROP_ONLY));
         ImGui::Spacing();
-        updatePreview(g_previewB, false, st.idB, st, cb, paneW, 220);
-        if (!st.cropTouchedB && g_previewB.ok &&
+        bool bgCamera = st.bgSourceType == 1 && cb.enumerateCameras;
+        uint64_t previewIdB =
+            bgCamera ? cameraPreviewId(st.cameraId) : st.idB;
+        updatePreview(g_previewB, false, previewIdB, st, cb, paneW,
+                      220, bgCamera ? &st.cameraId : nullptr);
+        if (!bgCamera && !st.cropTouchedB && g_previewB.ok &&
             (st.profileIdB != st.idB ||
              st.profileWB != g_previewB.frameW ||
              st.profileHB != g_previewB.frameH) &&
@@ -1414,8 +1508,10 @@ void guiDrawFrame(GLFWwindow* win, GuiState& st, const GuiCallbacks& cb) {
             st.profileWB = g_previewB.frameW;
             st.profileHB = g_previewB.frameH;
         }
-        previewPane(g_previewB, S(STR_SOURCE_B), titleOf(st, st.idB),
-                    st.idB, st.cropB, st.cropTouchedB,
+        previewPane(g_previewB, S(STR_SOURCE_B),
+                    bgCamera ? cameraNameOf(st, st.cameraId)
+                             : titleOf(st, st.idB),
+                    previewIdB, st.cropB, st.cropTouchedB,
                     static_cast<float>(paneW), 220, st.bgBrightness);
         ImGui::EndChild();
     }
