@@ -24,10 +24,12 @@ IMGUI_SRCS = third_party/imgui/imgui.cpp third_party/imgui/imgui_draw.cpp \
              third_party/imgui/backends/imgui_impl_opengl3.cpp
 
 super-imposer: src/main.cpp src/capture_x11.cpp src/capture_x11.h \
+               src/camera_v4l2.cpp shared/camera.h \
                shared/gui.cpp shared/gui.h $(IMGUI_SRCS)
 	$(CXX) $(CXXFLAGS) $(INCLUDES) -Ishared -Ithird_party/imgui \
 	    -Ithird_party/imgui/backends \
-	    src/main.cpp src/capture_x11.cpp shared/gui.cpp $(IMGUI_SRCS) \
+	    src/main.cpp src/capture_x11.cpp src/camera_v4l2.cpp \
+	    shared/gui.cpp $(IMGUI_SRCS) \
 	    -o $@ $(LIBDIRS) -lglfw -lGL -lX11 -lXext -lXcomposite
 
 # Demo source: the Earth from space, fixed-function OpenGL only.
