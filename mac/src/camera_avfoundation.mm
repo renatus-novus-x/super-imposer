@@ -72,11 +72,11 @@ NSArray<AVCaptureDeviceType>* discoveryDeviceTypes() {
         [NSMutableArray array];
     if (@available(macOS 14.0, *)) {
         [types addObject:AVCaptureDeviceTypeExternal];
+        [types addObject:AVCaptureDeviceTypeContinuityCamera];
     } else {
         [types addObject:AVCaptureDeviceTypeExternalUnknown];
     }
     if (@available(macOS 13.0, *)) {
-        [types addObject:AVCaptureDeviceTypeContinuityCamera];
         [types addObject:AVCaptureDeviceTypeDeskViewCamera];
     }
     [types addObject:AVCaptureDeviceTypeBuiltInWideAngleCamera];
@@ -326,10 +326,9 @@ bool CameraCapture::open(const std::string& id) {
         }
 
         AVCaptureSession* session = [[AVCaptureSession alloc] init];
-        // InputPriority: the device format chosen below stands,
-        // instead of a session preset renegotiating it on commit.
-        if ([session canSetSessionPreset:AVCaptureSessionPresetInputPriority])
-            [session setSessionPreset:AVCaptureSessionPresetInputPriority];
+        // macOS has no InputPriority session preset (iOS only);
+        // the device format is set explicitly on the device below,
+        // inside the configuration transaction.
         [session beginConfiguration];
         if (![session canAddInput:input]) {
             [session release];
@@ -340,10 +339,10 @@ bool CameraCapture::open(const std::string& id) {
 
         AVCaptureVideoDataOutput* output =
             [[AVCaptureVideoDataOutput alloc] init];
-        [output setVideoSettings:@{
-            (id)kCVPixelBufferPixelFormatTypeKey :
-                @(kCVPixelFormatType_32BGRA)
-        }];
+        [output setVideoSettings:
+            [NSDictionary
+                dictionaryWithObject:@(kCVPixelFormatType_32BGRA)
+                              forKey:(id)kCVPixelBufferPixelFormatTypeKey]];
         // Keep only the newest frame: a background that lags behind
         // the foreground looks broken, and dropping is free.
         [output setAlwaysDiscardsLateVideoFrames:YES];
