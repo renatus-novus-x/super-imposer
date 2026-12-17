@@ -6,7 +6,7 @@
 
 ![super-imposer](docs/images/teaser.png)
 
-Superimpose two windows into one: captures an emulator window and any other app window, crops each to its picture area, and composites them with color-key transparency — a software take on the X68000's superimpose display.
+Superimpose two pictures into one: captures an emulator window and any other app window (or a camera / HDMI input), crops each to its picture area, and composites them with color-key transparency — a software take on the X68000's superimpose display.
 
 It runs on Windows, macOS, and Linux (X11), verified on real machines on all three. Started without arguments, the program opens a settings GUI where the front and back windows are picked from a list with a live preview of both. A demo Earth window (demo_earth) is included as a ready-made back layer. Per-platform zips are available from [Releases](https://github.com/renatus-novus-x/super-imposer/releases) (the macOS build is a universal binary for arm64 and x86_64).
 
@@ -17,7 +17,7 @@ On the original X68000, superimpose was a feature of the dedicated color display
 super-imposer recreates that experience in software, without modifying any emulator:
 
 1. Capture the **drawing area only** of an emulator window (the foreground).
-2. Capture the **drawing area only** of any other application's window (the background).
+2. Capture the **drawing area only** of any other application's window, or the picture from a camera / HDMI input (the background).
 3. Composite the two pictures and show the result in one of two display modes: an **attached overlay** placed exactly over the foreground's picture area (the primary mode — no extra window to manage), or an **independent output window**.
 
 ```
@@ -43,8 +43,27 @@ The game footage in the demo is from Gradius (Konami); all rights belong to the 
 ## Intended use
 
 - The foreground: an X68000 emulator such as XEiJ, WebX68k, or XM6 TypeG; MSX emulators such as openMSX also work, because any window can be a source.
-- The background: any application window — a video player, a camera preview, a browser, another emulator, and so on.
+- The background: any application window — a video player, a browser, another emulator, and so on — or a camera / HDMI input device (below).
 - Typical setup: the external picture fills the output, and the emulator picture is drawn on top with its key color made transparent, like the original superimpose display.
+
+## Using a UVC camera input (HDMI capture) as the background
+
+The background source can be a camera device instead of a window. USB HDMI capture devices appear as cameras over UVC (USB Video Class), so the HDMI output of a television, a video player, or another computer can serve directly as the background — the closest setup to the original superimpose display, which overlaid the computer picture on a television picture.
+
+In the settings GUI, switch the background column to Camera and pick a device from the list; crop, background brightness, and aspect settings work exactly as with a window background. On the command line, use `--camera-b` (omit the device to take the first one) and `--list-cameras` to see the device list.
+
+Below is an example composite: the Human68k boot screen over live-action footage (a green tunnel in a park). A bright background makes the foreground text hard to read, so the background brightness is reduced to about 50% for the composite (Advanced → Background brightness in the settings GUI, or `--bg-brightness 0.5`).
+
+![Composite](docs/images/uvc-composite.gif)
+
+| Foreground (Human68k boot screen) | Background (live-action footage) |
+|---|---|
+| ![The foreground](docs/images/uvc-source-a.gif) | ![The background](docs/images/uvc-source-b.gif) |
+
+- 1920×1080 is preferred when the device offers it. Only the latest frame is ever used, so latency does not accumulate.
+- HDMI audio is not captured (video only); listen through the source device or another route.
+- HDCP-protected pictures may come through as black from the capture device.
+- On macOS, camera permission is required.
 
 ## Tutorial
 
@@ -115,6 +134,8 @@ With a video window as the background, the same picture occupies the screen twic
 | Option | Meaning | Default |
 |---|---|---|
 | `--title-a STR` / `--title-b STR` | Select a source window by title substring | `XEiJ` / `EARTH (demo)` |
+| `--camera-b [DEV]` | Use a camera / HDMI input device as the background (DEV is an id from `--list-cameras`; omitted = first device) | — |
+| `--list-cameras` | List camera devices (id and name), then exit | — |
 | `--crop-a X,Y,W,H` / `--crop-b X,Y,W,H` | Crop rectangle (offset from the client top-left, plus size; W/H of 0 means "to the edge") | A: top 28 excluded; B: whole window |
 | `--key RRGGBB` | Key color (made transparent in the front layer) | `000000` (black) |
 | `--window` | Use the independent output window instead of the attached overlay | overlay |
