@@ -259,7 +259,7 @@ std::vector<CameraDeviceInfo> enumerateCameras() {
     return out;
 }
 
-bool CameraCapture::open(const std::string& id) {
+bool CameraCapture::open(const std::string& deviceId) {
     close();
     @autoreleasepool {
         // Camera permission. Without a grant the session would
@@ -297,7 +297,7 @@ bool CameraCapture::open(const std::string& id) {
         }
 
         AVCaptureDevice* device = nil;
-        if (id.empty()) {
+        if (deviceId.empty()) {
             NSArray<AVCaptureDevice*>* devices = discoverDevices();
             for (AVCaptureDevice* candidate in devices) {
                 if ([candidate isConnected]) {
@@ -307,7 +307,7 @@ bool CameraCapture::open(const std::string& id) {
             }
         } else {
             device = [AVCaptureDevice
-                deviceWithUniqueID:[NSString stringWithUTF8String:id.c_str()]];
+                deviceWithUniqueID:[NSString stringWithUTF8String:deviceId.c_str()]];
         }
         if (!device) {
             std::fprintf(stderr, "camera: device not found\n");
@@ -342,7 +342,7 @@ bool CameraCapture::open(const std::string& id) {
         [output setVideoSettings:
             [NSDictionary
                 dictionaryWithObject:@(kCVPixelFormatType_32BGRA)
-                              forKey:((id)kCVPixelBufferPixelFormatTypeKey)]];
+                              forKey:(id)kCVPixelBufferPixelFormatTypeKey]];
         // Keep only the newest frame: a background that lags behind
         // the foreground looks broken, and dropping is free.
         [output setAlwaysDiscardsLateVideoFrames:YES];
