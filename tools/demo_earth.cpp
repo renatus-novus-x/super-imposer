@@ -16,8 +16,9 @@
 // and the glow stay in the composite.
 //
 // Textures live in an "assets" folder next to the executable (or in
-// ./assets or ./tools/assets relative to the working directory);
-// see tools/assets/CREDITS.txt for their provenance.
+// ./assets or ./tools/assets relative to the working directory); in
+// the macOS demo-earth.app bundle they live in Contents/Resources.
+// See tools/assets/CREDITS.txt for their provenance.
 //
 // Controls: drag = orbit, wheel = zoom, space = pause rotation,
 // 1/2/3 = toggle stars / clouds / atmosphere, R = reset view.
@@ -159,6 +160,7 @@ void drawSphere(const Sphere& s, float radius) {
 
 std::string findAsset(const std::string& exeDir, const char* name) {
     const std::string candidates[] = {
+        exeDir + "/../Resources/assets/" + name,  // macOS .app bundle
         exeDir + "/assets/" + name,
         std::string("assets/") + name,
         std::string("tools/assets/") + name,
