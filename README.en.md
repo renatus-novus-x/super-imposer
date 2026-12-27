@@ -94,7 +94,7 @@ super-imposer.exe
 
 ### macOS
 
-The distribution zip contains `super-imposer.app` and `demo-earth.app`, the demo window (the Earth from space). Double-click to launch. The apps are not notarized, so on first launch right-click (or Control-click) and choose Open.
+The distribution zip contains `super-imposer.app` and `demo-earth.app`, the demo window (the Earth from space). Double-click to launch. The apps are not notarized, so Gatekeeper blocks the first launch. On macOS 14 and earlier, right-click (or Control-click) and choose Open. On macOS 15 and later that no longer works: try to launch once, then allow it with "Open Anyway" at the bottom of System Settings → Privacy & Security. Removing the quarantine attribute in Terminal with `xattr -dr com.apple.quarantine super-imposer.app` (adjust the path to where you put it) also works.
 
 On startup, if a permission is missing, an explanation dialog appears and can open the matching System Settings pane. The permissions are Screen Recording (to list and capture windows; without it the window list and previews stay empty; restart the app after granting it) and Accessibility (to tuck the background window under the foreground); using a camera background also asks for Camera permission. All of them are granted to super-imposer itself and appear under System Settings -> Privacy & Security. If you previously granted them to a terminal for the bare-executable build, you will need to grant them again to super-imposer.
 
