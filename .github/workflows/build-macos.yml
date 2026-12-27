@@ -77,7 +77,10 @@ jobs:
             lipo -info universal/$app.app/Contents/MacOS/$exe
           done
           cp arm64/THIRD-PARTY-LICENSES.txt arm64/ICON-CREDITS.txt universal/
-          ditto -c -k universal super-imposer-macos.zip
+          # Ship one top-level folder so users can copy it as a whole
+          # into the Applications folder.
+          mv universal super-imposer
+          ditto -c -k --keepParent super-imposer super-imposer-macos.zip
           ls -la super-imposer-macos.zip
       - name: Verify executable bits in the zip
         run: |
