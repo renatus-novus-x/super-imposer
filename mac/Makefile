@@ -32,7 +32,12 @@ FRAMEWORKS = -framework Cocoa -framework CoreGraphics \
              -framework AVFoundation -framework CoreMedia \
              -framework CoreVideo
 
-all: super-imposer-mac demo_earth_mac
+VERSION := $(shell sed -n 's/.*SUPER_IMPOSER_VERSION "\([^"]*\)".*/\1/p' ../shared/version.h)
+
+all: super-imposer.app demo-earth.app
+
+# Bare binaries only (no bundles): make bare
+bare: super-imposer-mac demo_earth_mac
 
 # Dear ImGui (vendored in ../third_party/imgui) is used only by the
 # settings window of the GUI mode; see ../shared/gui.cpp. The macOS
@@ -62,8 +67,75 @@ demo_earth_mac: ../tools/demo_earth.cpp ../tools/stb_image.h
 	    -o $@ $(LIBDIRS) -lglfw -framework OpenGL
 	cp -r ../tools/assets assets
 
-clean:
-	rm -f super-imposer-mac demo_earth_mac
-	rm -rf assets
+# --- .app bundles ---------------------------------------------------
+# Both apps are ad-hoc signed. GLFW is bundled into
+# Contents/Frameworks so the apps run without Homebrew. The version
+# in Info.plist comes from shared/version.h (single source).
 
-.PHONY: all clean
+super-imposer.icns: ../docs/images/icon.png
+	rm -rf super-imposer.iconset
+	mkdir super-imposer.iconset
+	for sz in 16 32 64 128 256; do \
+	  sips -z $$sz $$sz $< --out super-imposer.iconset/icon_$${sz}x$${sz}.png >/dev/null; \
+	done
+	for sz in 16 32 64 128; do \
+	  d=$$((sz*2)); \
+	  sips -z $$d $$d $< --out super-imposer.iconset/icon_$${sz}x$${sz}@2x.png >/dev/null; \
+	done
+	iconutil -c icns super-imposer.iconset -o $@
+	rm -rf super-imposer.iconset
+
+# $(1)=bundle dir $(2)=bare binary $(3)=executable name $(4)=bundle id
+# $(5)=display name $(6)=extra plist entries (file) or empty
+define make_app
+	rm -rf $(1)
+	mkdir -p $(1)/Contents/MacOS $(1)/Contents/Resources $(1)/Contents/Frameworks
+	cp $(2) $(1)/Contents/MacOS/$(3)
+	cp super-imposer.icns $(1)/Contents/Resources/
+	cp $(GLFW_PREFIX)/lib/libglfw.3.dylib $(1)/Contents/Frameworks/
+	old=$$(otool -D $(1)/Contents/Frameworks/libglfw.3.dylib | tail -1); \
+	install_name_tool -id @executable_path/../Frameworks/libglfw.3.dylib \
+	    $(1)/Contents/Frameworks/libglfw.3.dylib; \
+	install_name_tool -change "$$old" \
+	    @executable_path/../Frameworks/libglfw.3.dylib \
+	    $(1)/Contents/MacOS/$(3)
+	{ \
+	  echo '<?xml version="1.0" encoding="UTF-8"?>'; \
+	  echo '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">'; \
+	  echo '<plist version="1.0"><dict>'; \
+	  echo '<key>CFBundleName</key><string>$(5)</string>'; \
+	  echo '<key>CFBundleDisplayName</key><string>$(5)</string>'; \
+	  echo '<key>CFBundleExecutable</key><string>$(3)</string>'; \
+	  echo '<key>CFBundleIdentifier</key><string>$(4)</string>'; \
+	  echo '<key>CFBundleIconFile</key><string>super-imposer</string>'; \
+	  echo '<key>CFBundlePackageType</key><string>APPL</string>'; \
+	  echo '<key>CFBundleShortVersionString</key><string>$(VERSION)</string>'; \
+	  echo '<key>CFBundleVersion</key><string>$(VERSION)</string>'; \
+	  echo '<key>LSMinimumSystemVersion</key><string>$(MACOSX_DEPLOYMENT_TARGET)</string>'; \
+	  echo '<key>NSHighResolutionCapable</key><true/>'; \
+	  if [ -n "$(6)" ]; then cat $(6); fi; \
+	  echo '</dict></plist>'; \
+	} > $(1)/Contents/Info.plist
+	codesign --force --sign - $(1)/Contents/Frameworks/libglfw.3.dylib
+	codesign --force --sign - $(1)
+endef
+
+super-imposer.app: super-imposer-mac super-imposer.icns Info.plist.extra
+	$(call make_app,$@,super-imposer-mac,super-imposer,io.github.renatus-novus-x.super-imposer,super-imposer,Info.plist.extra)
+	mkdir -p $@/Contents/Resources/ja.lproj $@/Contents/Resources/en.lproj
+	printf '"NSCameraUsageDescription" = "UVCカメラ入力（HDMIキャプチャ）を背景映像として取り込むために使用します。";\n' \
+	    > $@/Contents/Resources/ja.lproj/InfoPlist.strings
+	printf '"NSCameraUsageDescription" = "Used to capture a UVC camera input (HDMI capture) as the background picture.";\n' \
+	    > $@/Contents/Resources/en.lproj/InfoPlist.strings
+	codesign --force --sign - $@
+
+demo-earth.app: demo_earth_mac super-imposer.icns
+	$(call make_app,$@,demo_earth_mac,demo-earth,io.github.renatus-novus-x.demo-earth,demo-earth,)
+	cp -r ../tools/assets $@/Contents/Resources/assets
+	codesign --force --sign - $@
+
+clean:
+	rm -f super-imposer-mac demo_earth_mac super-imposer.icns
+	rm -rf assets super-imposer.app demo-earth.app
+
+.PHONY: all bare clean
