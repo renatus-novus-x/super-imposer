@@ -47,6 +47,7 @@
 #include "capture_macos.h"
 #include "camera.h"
 #include "gui.h"
+#include "instance_lock.h"
 
 namespace {
 
@@ -398,6 +399,7 @@ int runGuiMode() {
     CameraCapture camB, camPreview;
     std::string camPreviewId;
     bool compBgCamera = false;  // background kind of the running composite
+    InstanceLock instanceLock;  // held while compositing
 
     auto stopComposite = [&]() {
         if (out) {
@@ -411,6 +413,7 @@ int runGuiMode() {
             glfwMakeContextCurrent(gui);
         }
         camB.close();
+        instanceLock.release();
         st.compositing = false;
         st.bGone = false;
     };
@@ -428,7 +431,19 @@ int runGuiMode() {
             st.statusId = STR_STATUS_KEY_INVALID;
             return;
         }
+        // One composite per foreground title: refuse a second
+        // instance over the same foreground window.
+        {
+            std::string fgTitle;
+            for (const auto& w : st.windows)
+                if (w.id == st.idA) { fgTitle = w.title; break; }
+            if (!instanceLock.acquire(fgTitle)) {
+                st.statusId = STR_STATUS_ALREADY_RUNNING;
+                return;
+            }
+        }
         if (!capA.openWindow(static_cast<uint32_t>(st.idA))) {
+            instanceLock.release();
             st.statusId = STR_STATUS_OPEN_FAILED;
             return;
         }
@@ -441,10 +456,12 @@ int runGuiMode() {
             camPreview.close();
             camPreviewId.clear();
             if (!camB.open(st.cameraId)) {
+                instanceLock.release();
                 st.statusId = STR_STATUS_CAMERA_OPEN_FAILED;
                 return;
             }
         } else if (!capB.openWindow(static_cast<uint32_t>(st.idB))) {
+            instanceLock.release();
             st.statusId = STR_STATUS_OPEN_FAILED;
             return;
         }
@@ -458,6 +475,7 @@ int runGuiMode() {
                                nullptr, nullptr);
         if (!out) {
             camB.close();
+            instanceLock.release();
             st.statusId = STR_STATUS_OUTPUT_FAILED;
             return;
         }
@@ -722,6 +740,13 @@ int main(int argc, char** argv) {
             CGRequestScreenCaptureAccess();
         }
 
+        InstanceLock instanceLock;
+        if (!instanceLock.acquire(g_titleA)) {
+                std::fprintf(stderr,
+                                         "another super-imposer is already compositing "
+                                         "foreground \"%s\"; not starting\n", g_titleA);
+                return 1;
+        }
         // --- Find and prepare the two sources -----------------------
         MacCapture capA, capB;
         if (!capA.findWindow(g_titleA)) {

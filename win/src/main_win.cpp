@@ -40,6 +40,7 @@
 #include "capture_wgc.h"
 #include "camera.h"
 #include "gui.h"
+#include "instance_lock.h"
 
 namespace {
 
@@ -205,6 +206,7 @@ int runGuiMode() {
     CameraCapture camB, camPreview;
     std::string camPreviewId;
     bool compBgCamera = false;  // background kind of the running composite
+    InstanceLock instanceLock;  // held while compositing
 
     auto stopComposite = [&]() {
         if (out) {
@@ -220,6 +222,7 @@ int runGuiMode() {
         capA.reset();
         capB.reset();
         camB.close();
+        instanceLock.release();
         st.compositing = false;
         st.bGone = false;
     };
@@ -259,9 +262,21 @@ int runGuiMode() {
             st.statusId = STR_STATUS_KEY_INVALID;
             return;
         }
+        // One composite per foreground title: refuse a second
+        // instance over the same foreground window.
+        {
+            std::string fgTitle;
+            for (const auto& w : st.windows)
+                if (w.id == st.idA) { fgTitle = w.title; break; }
+            if (!instanceLock.acquire(fgTitle)) {
+                st.statusId = STR_STATUS_ALREADY_RUNNING;
+                return;
+            }
+        }
         capA = makeCaptureForId(reinterpret_cast<HWND>(
             static_cast<uintptr_t>(st.idA)));
         if (!capA) {
+            instanceLock.release();
             st.statusId = STR_STATUS_CAPTURE_FAILED;
             return;
         }
@@ -273,6 +288,7 @@ int runGuiMode() {
             camPreviewId.clear();
             if (!camB.open(st.cameraId)) {
                 capA.reset();
+                instanceLock.release();
                 st.statusId = STR_STATUS_CAMERA_OPEN_FAILED;
                 return;
             }
@@ -281,6 +297,7 @@ int runGuiMode() {
                 static_cast<uintptr_t>(st.idB)));
             if (!capB) {
                 capA.reset();
+                instanceLock.release();
                 st.statusId = STR_STATUS_CAPTURE_FAILED;
                 return;
             }
@@ -297,6 +314,7 @@ int runGuiMode() {
             capA.reset();
             capB.reset();
             camB.close();
+            instanceLock.release();
             st.statusId = STR_STATUS_OUTPUT_FAILED;
             return;
         }
@@ -569,6 +587,13 @@ int main(int argc, char** argv) {
         }
     }
 
+    InstanceLock instanceLock;
+    if (!instanceLock.acquire(g_titleA)) {
+        std::fprintf(stderr,
+                     "another super-imposer is already compositing "
+                     "foreground \"%s\"; not starting\n", g_titleA);
+        return 1;
+    }
     // --- Find and prepare the two sources -------------------------------
     // Windows Graphics Capture is the default backend: it reads the
     // window's compositor surface without asking the window to redraw

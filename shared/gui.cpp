@@ -104,6 +104,7 @@ const char* const kStrJa[GUI_STR_COUNT] = {
     "カメラ",
     "カメラが見つかりません。カメラやHDMIキャプチャ機器を接続してから「更新」を押してください。",
     "選択したカメラを開けませんでした。",
+    "同じ前景ウインドウで既に合成中です。先に起動している super-imposer を停止してください。",
 };
 
 const char* const kStrEn[GUI_STR_COUNT] = {
@@ -165,6 +166,7 @@ const char* const kStrEn[GUI_STR_COUNT] = {
     "No cameras found. Connect a camera or HDMI capture device, "
     "then press Refresh.",
     "Could not open the selected camera.",
+    "Another super-imposer is already compositing this foreground window. Stop it first.",
 };
 
 // The table of the language currently being drawn; set at the top of
