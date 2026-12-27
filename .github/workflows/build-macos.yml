@@ -68,6 +68,10 @@ jobs:
             lipo -create arm64/$app.app/Contents/Frameworks/libglfw.3.dylib \
                          x86_64/$app.app/Contents/Frameworks/libglfw.3.dylib \
                  -output universal/$app.app/Contents/Frameworks/libglfw.3.dylib
+            # upload/download-artifact and lipo do not preserve the
+            # executable bit; restore it before re-signing.
+            chmod +x universal/$app.app/Contents/MacOS/$exe \
+                     universal/$app.app/Contents/Frameworks/libglfw.3.dylib
             codesign --force --sign - universal/$app.app/Contents/Frameworks/libglfw.3.dylib
             codesign --force --sign - universal/$app.app
             lipo -info universal/$app.app/Contents/MacOS/$exe
@@ -75,6 +79,23 @@ jobs:
           cp arm64/THIRD-PARTY-LICENSES.txt arm64/ICON-CREDITS.txt universal/
           ditto -c -k universal super-imposer-macos.zip
           ls -la super-imposer-macos.zip
+      - name: Verify executable bits in the zip
+        run: |
+          python3 - <<'PY'
+          import sys, zipfile
+          z = zipfile.ZipFile("super-imposer-macos.zip")
+          bad = []
+          for info in z.infolist():
+              name = info.filename
+              if "/Contents/MacOS/" in name or name.endswith(".dylib"):
+                  mode = info.external_attr >> 16
+                  print(oct(mode), name)
+                  if not mode & 0o111:
+                      bad.append(name)
+          if bad:
+              print("missing executable bit:", bad)
+              sys.exit(1)
+          PY
       - uses: actions/upload-artifact@v4
         with:
           name: super-imposer-macos-universal

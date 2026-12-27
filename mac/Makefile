@@ -93,6 +93,7 @@ define make_app
 	cp $(2) $(1)/Contents/MacOS/$(3)
 	cp super-imposer.icns $(1)/Contents/Resources/
 	cp $(GLFW_PREFIX)/lib/libglfw.3.dylib $(1)/Contents/Frameworks/
+	chmod +x $(1)/Contents/MacOS/$(3) $(1)/Contents/Frameworks/libglfw.3.dylib
 	old=$$(otool -D $(1)/Contents/Frameworks/libglfw.3.dylib | tail -1); \
 	install_name_tool -id @executable_path/../Frameworks/libglfw.3.dylib \
 	    $(1)/Contents/Frameworks/libglfw.3.dylib; \
