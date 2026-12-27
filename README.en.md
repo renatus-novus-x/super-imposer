@@ -45,6 +45,7 @@ The game footage in the demo is from Gradius (Konami); all rights belong to the 
 - The foreground: an X68000 emulator such as XEiJ, WebX68k, or XM6 TypeG; MSX emulators such as openMSX also work, because any window can be a source.
 - The background: any application window — a video player, a browser, another emulator, and so on — or a camera / HDMI input device (below).
 - Typical setup: the external picture fills the output, and the emulator picture is drawn on top with its key color made transparent, like the original superimpose display.
+- Only one composite per foreground window: starting another composite over a foreground that is already being composited is refused with a message. Different foregrounds may composite in parallel.
 
 ## Using a UVC camera input (HDMI capture) as the background
 
