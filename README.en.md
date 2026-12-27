@@ -93,14 +93,18 @@ super-imposer.exe
 
 ### macOS
 
+The distribution zip contains `super-imposer.app` and `demo-earth.app`, the demo window (the Earth from space). Double-click to launch. The apps are not notarized, so on first launch right-click (or Control-click) and choose Open.
+
+On startup, if a permission is missing, an explanation dialog appears and can open the matching System Settings pane. The permissions are Screen Recording (to list and capture windows; without it the window list and previews stay empty; restart the app after granting it) and Accessibility (to tuck the background window under the foreground); using a camera background also asks for Camera permission. All of them are granted to super-imposer itself and appear under System Settings -> Privacy & Security. If you previously granted them to a terminal for the bare-executable build, you will need to grant them again to super-imposer.
+
+To build from source:
+
 ```sh
 brew install glfw
-make -C mac                 # -> mac/super-imposer-mac / mac/demo_earth_mac
-./mac/demo_earth_mac &      # demo window: the Earth from space (fixed-pipeline OpenGL)
-./mac/super-imposer-mac
+make -C mac                 # -> mac/super-imposer.app / mac/demo-earth.app
+open mac/demo-earth.app     # demo window
+open mac/super-imposer.app
 ```
-
-On startup, if a permission is missing, an explanation dialog appears and can open the matching System Settings pane. Two permissions are needed: Screen Recording (to list and capture windows; without it the window list and previews stay empty; restart the program after granting it) and Accessibility (to tuck the background window under the foreground). Enable `super-imposer-mac` for both under System Settings -> Privacy & Security.
 
 ### Linux (X11)
 
