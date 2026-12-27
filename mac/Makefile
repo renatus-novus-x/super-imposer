@@ -75,7 +75,10 @@ demo_earth_mac: ../tools/demo_earth.cpp ../tools/stb_image.h
 super-imposer.icns: ../docs/images/icon.png
 	rm -rf super-imposer.iconset
 	mkdir super-imposer.iconset
-	for sz in 16 32 64 128 256; do \
+	# No 16/32 @1x entries: iconutil stores them as legacy ic04/ic05
+	# raw data and Finder renders the small icon as noise. The @2x
+	# 32/64px PNGs (ic11/ic12) scale down instead.
+	for sz in 64 128 256; do \
 	  sips -z $$sz $$sz $< --out super-imposer.iconset/icon_$${sz}x$${sz}.png >/dev/null; \
 	done
 	for sz in 16 32 64 128; do \
